@@ -22,7 +22,7 @@
     "morgan": "~1.9.1",
     "pg": "^8.2.1",
     "pg-hstore": "^2.3.3",
-    "sequelize": "^5.21.13"
+    "sequelize": "^6.37.8"
   },
   "devDependencies": {
     "nodemon": "^3.0.1"
