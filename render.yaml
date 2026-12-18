@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: url-shortener
+    runtime: node
+    plan: free
+    region: oregon
+    autoDeploy: true
+    buildCommand: npm install -g pnpm@12.30.1 && pnpm install --frozen-lockfile --prod=false && pnpm check
+    startCommand: node dist/bin/www.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 24.24.0
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: POSTGRES_URL
+        fromDatabase:
+          name: url-shortener-db
+          property: connectionString
+      - key: ADMIN_NAME
+        value: Admin
+      - key: ADMIN_LAST_NAME
+        value: User
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_PHONE
+        value: "1000000000"
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASS
+        sync: false
+
+databases:
+  - name: url-shortener-db
+    plan: free
+    region: oregon
+    databaseName: url_shortener
+    user: url_shortener
+    ipAllowList: []

@@ -1,3 +1,322 @@
+<div align="center">
+
 # URL Shortener
 
-A simple server side URL shortener app created using node, ejs, sequelize and postgres
+**Turn long links into clean, shareable slugs — fast, secure, and beautiful.**
+
+[![CI](https://github.com/AshutoshSajan/url-shortener/actions/workflows/ci.yml/badge.svg)](https://github.com/AshutoshSajan/url-shortener/actions/workflows/ci.yml)
+[![Dependency checks](https://github.com/AshutoshSajan/url-shortener/actions/workflows/dependency-checks.yml/badge.svg)](https://github.com/AshutoshSajan/url-shortener/actions/workflows/dependency-checks.yml)
+![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)
+![TypeScript](https://img.shields.io/badge/TypeScript-7.1-3178C6?logo=typescript&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-24-339933?logo=node.js&logoColor=white)
+![pnpm](https://img.shields.io/badge/pnpm-12.30.1-F69220?logo=pnpm&logoColor=white)
+![Render](https://img.shields.io/badge/Deploy-Render-46E3B7)
+
+[Features](#features) · [Screenshots](#screenshots) · [Quick start](#quick-start) · [API reference](#api-reference) · [Deploy](#deploy-to-render)
+
+</div>
+
+<p align="center">
+  <img src="docs/screenshots/home.png" alt="URL Shortener landing page in light theme" width="48%" />
+  <img src="docs/screenshots/home-dark.png" alt="URL Shortener landing page in dark theme" width="48%" />
+</p>
+
+<p align="center"><em>Built-in light, dark, and system themes with persisted preferences and no flash on load.</em></p>
+
+## Features
+
+- **Modern themeable UI** — light, dark, and system themes driven by CSS variables, with an accessible three-way switcher, `localStorage` persistence, OS color-scheme change tracking, and an inline pre-paint script that prevents theme flicker.
+- **TypeScript end to end** — strict ESM TypeScript 7, Express 5, and a Vite 8 SSR production bundle.
+- **Zod validation everywhere** — reusable middleware validates request bodies, query strings, and route params with schemas for UUIDs, slugs, HTTPS URLs, emails, phone numbers, and strong passwords. HTML routes re-render forms with friendly alerts; API routes return structured `400` JSON errors.
+- **SQL-injection protection** — all database access goes through parameterized Sequelize queries. Untrusted input is schema-validated and never interpolated into raw SQL.
+- **Security defaults** — bcrypt password hashing via model hooks, a strong password policy (8+ characters with uppercase, lowercase, a number, and a special character), production session-secret enforcement, `httpOnly`/`sameSite`/`secure` session cookies behind a trusted proxy, 10 kb request limits, and hidden error details outside development.
+- **SQLite or PostgreSQL** — zero-config SQLite locally and in tests; set `POSTGRES_URL` to use PostgreSQL in production. Admin seeding is idempotent and optional.
+- **100% test coverage** — Vitest 5 with the V8 provider enforces **100% statements, branches, functions, and lines per source file**, covering controllers, models, validation middleware, routes, CLI/server helpers, and production branches.
+- **CI and dependency checks** — GitHub Actions run typecheck, the 100% coverage gate, production build, dependency review, `pnpm audit`, and an informational outdated-dependency report. Dependabot keeps pnpm, Actions, and Docker images fresh.
+- **Deploy-ready** — Render Blueprint (`render.yaml`) with a health check at `/health`, plus a multi-stage, non-root Docker image.
+
+## Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Runtime | Node.js 24 (`.node-version`), ESM |
+| Language | TypeScript 7.1 (strict, `NodeNext`) |
+| Web framework | Express 5.3 |
+| Views | EJS 7, custom CSS design tokens, minimal vanilla JS |
+| Validation | Zod 4.6 |
+| Database | Sequelize 6, SQLite 3 locally/tests, PostgreSQL (`pg`) in production |
+| Build & dev | Vite 8.4 SSR bundle, `vite-node` in watch mode |
+| Testing | Vitest 5.1, V8 coverage, Supertest |
+| Package manager | pnpm 12.30.1 |
+
+## Screenshots
+
+| Shorten a URL | Sign in |
+| --- | --- |
+| ![Shorten a URL form](docs/screenshots/shorten.png) | ![Sign in form](docs/screenshots/login.png) |
+
+<p align="center">
+  <img src="docs/screenshots/register.png" alt="Create account form with strong password guidance" width="72%" />
+</p>
+
+## Quick start
+
+### Prerequisites
+
+- Node.js `>=22.12.0` (24.24.0 is pinned in `.node-version`)
+- pnpm `12.30.1` (`npm install -g pnpm@12.30.1` or `corepack enable`)
+
+### Run locally
+
+```bash
+git clone https://github.com/AshutoshSajan/url-shortener.git
+cd url-shortener
+pnpm install
+cp example.env .env
+pnpm dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). The app watches TypeScript sources with `vite-node` and uses a local SQLite database (`database.sqlite3`) unless `POSTGRES_URL` is configured.
+
+To seed an admin user on startup, set `ADMIN_EMAIL` and a strong `ADMIN_PASS` in `.env` (or provide a JSON `ADMIN_USER` object). Seeding is idempotent and skipped when neither is configured.
+
+### Production build
+
+```bash
+pnpm build
+NODE_ENV=production SESSION_SECRET="$(openssl rand -base64 32)" pnpm start
+```
+
+`SESSION_SECRET` is mandatory when `NODE_ENV=production`; the server throws at startup if it is missing. Production cookies are marked `secure`, so serve the app over HTTPS (Render provides TLS automatically).
+
+## Environment variables
+
+Copy `example.env` to `.env` for local development. Never commit real secrets.
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `PORT` | No | `3000` | HTTP port (Render sets this automatically; `server.ts` also supports named pipes). |
+| `NODE_ENV` | No | `development` | `production` requires `SESSION_SECRET`, enables secure cookies, and hides error details. `test` uses in-memory SQLite. |
+| `SESSION_SECRET` | Production | dev fallback | Secret used to sign session cookies. Generate with `openssl rand -base64 32`. |
+| `POSTGRES_URL` | No | — | PostgreSQL connection string. When set, Sequelize uses PostgreSQL instead of SQLite. |
+| `PGSSL` | No | `false` | Set to `true` to enable SSL for PostgreSQL connections. |
+| `DB_LOGGING` | No | `false` | Set to `true` to log SQL queries. |
+| `ADMIN_USER` | No | — | JSON admin object (`email`, `password` or `pass`, optional `firstName`, `lastName`, `userName`, `phone`). Takes precedence over individual variables. |
+| `ADMIN_EMAIL` | No | — | Admin email for seeding. Requires `ADMIN_PASS`. |
+| `ADMIN_PASS` | No | — | Strong admin password (8–255 chars, uppercase, lowercase, digit, special character). |
+| `ADMIN_NAME` | No | `Admin` | Admin first name (3–30 letters). |
+| `ADMIN_LAST_NAME` | No | `User` | Admin last name (letters, up to 30 chars). |
+| `ADMIN_USERNAME` | No | `admin` | Admin username (3–30 chars). |
+| `ADMIN_PHONE` | No | `1000000000` | Admin phone (10–15 digits). |
+
+## Scripts
+
+| Command | Description |
+| --- | --- |
+| `pnpm dev` | Start the development server with `vite-node --watch`. |
+| `pnpm build` | Build the production SSR bundle to `dist/bin/www.js`. |
+| `pnpm start` | Run the built server (`node dist/bin/www.js`). |
+| `pnpm typecheck` | Typecheck `src/`, `tests/`, and config files with `tsc --noEmit`. |
+| `pnpm test` | Run the Vitest suite. |
+| `pnpm test:coverage` | Run tests with the per-file 100% coverage gate and generate `coverage/`. |
+| `pnpm check` | Run `typecheck`, `test:coverage`, and `build` in sequence. Required before committing. |
+
+## API reference
+
+All API routes are under `/api/v1`. Validation failures from JSON endpoints return:
+
+```json
+{
+  "success": false,
+  "msg": "slug: slug may only contain letters, numbers, hyphens, and underscores",
+  "errors": [{ "path": "slug", "message": "slug may only contain letters, numbers, hyphens, and underscores" }]
+}
+```
+
+HTML form routes re-render the page with a `400` status and an inline alert instead. Form bodies may be sent as `application/x-www-form-urlencoded` or JSON.
+
+### Pages and health
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/` | Landing page. |
+| `GET` | `/api/v1/home` | Shorten-a-URL form page. |
+| `GET` | `/api/v1/users/register` | Create-account form page. |
+| `GET` | `/api/v1/users/login` | Sign-in form page. |
+| `GET` | `/health` | Health check returning `{"status":"ok"}`. |
+| `GET` | `/:slug` | Redirect (`302`) to the destination URL; `404` if not found or invalid. |
+| `GET` | `/api/v1/urls/:slug` | Redirect (`302`) to the destination URL; `404` if missing, `400` validation JSON for an invalid slug. |
+
+### URLs
+
+| Method | Path | Body / Params | Success |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/urls` | `url` (HTTPS only, ≤2048 chars), `slug` (letters, numbers, `_`, `-`; 1–64 chars) | `200` renders the shorten page with a success alert. |
+| `PUT` | `/api/v1/urls/update/:id` | UUID `id`; partial `{ url?, slug? }` with at least one field | `200` `{ "success": true }` |
+| `DELETE` | `/api/v1/urls/:id` | UUID `id` | `200` `{ "success": true }` |
+
+For the mutation endpoints above, missing or invalid values return `400` validation JSON (or the shorten form with an error for create), and unknown IDs return `404` `{ "success": false, "msg": "url not found" }`.
+
+### Users
+
+| Method | Path | Body / Params | Success |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/users` | — | `200` `{ "success": true, "users": [...] }` without password hashes. |
+| `GET` | `/api/v1/users/by-email` | Query `email` | `200` user JSON without password; `404` if missing. |
+| `GET` | `/api/v1/users/:id` | UUID `id` | `200` user JSON without password; `404` if missing. |
+| `POST` | `/api/v1/users/register` | `firstName`, optional `lastName`, `userName`, `phone`, `email`, strong `password`, optional matching `confirmPassword` | `302` redirect to `/api/v1/users/login`; errors re-render the form with `400`. |
+| `POST` | `/api/v1/users/login` | `email`, non-empty `password` | `200` renders the shorten page; invalid credentials return `401` on the login page. |
+| `PUT` | `/api/v1/users/:id` | UUID `id`; partial profile fields (`firstName`, `lastName`, `userName`, `phone`, `email`, strong `password`) | `302` redirect to `/`; `404` if user is missing. |
+| `DELETE` | `/api/v1/users/:id` | UUID `id` | `302` redirect to `/api/v1/users/login`; `404` if missing. |
+
+Passwords must be 8–255 characters and include uppercase, lowercase, a number, and a special character. Password hashes are bcrypt-hashed by model hooks on create and update, and are excluded from user/store responses.
+
+### Stores
+
+Stores associate a user with URLs and are exposed as read APIs; the mutation routes are placeholder compatibility endpoints.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/v1/stores` | `200` array of stores including their `User` (without password) and `Url` records. |
+| `GET` | `/api/v1/stores/:id` | `200` store with `User` and `Url`s; UUID validated; `404` if missing. |
+| `POST` | `/api/v1/stores` | Placeholder response `create store`. |
+| `PUT` | `/api/v1/stores` | Placeholder response `update store`. |
+| `DELETE` | `/api/v1/stores` | Placeholder response `delete store`. |
+
+### Examples
+
+Create a short link with form-encoded data:
+
+```bash
+curl -i -X POST http://localhost:3000/api/v1/urls \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'url=https://example.com/a/very/long/link' \
+  --data-urlencode 'slug=example'
+```
+
+Follow the redirect:
+
+```bash
+curl -i http://localhost:3000/example
+# HTTP/1.1 302 Found
+# Location: https://example.com/a/very/long/link
+```
+
+Register a user:
+
+```bash
+curl -i -X POST http://localhost:3000/api/v1/users/register \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "firstName": "Alice",
+    "lastName": "Smith",
+    "userName": "alice",
+    "phone": "1234567890",
+    "email": "alice@example.com",
+    "password": "StrongPass1!",
+    "confirmPassword": "StrongPass1!"
+  }'
+# HTTP/1.1 302 Found
+# Location: /api/v1/users/login
+```
+
+Injection attempts are rejected by validation before reaching the database, and all queries remain parameterized:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' \
+  'http://localhost:3000/api/v1/users/by-email?email=%27%20OR%201%3D1%20--'
+# 400
+```
+
+## Security
+
+- **Input validation:** Zod schemas in `src/validation/schemas.ts` validate every body, query, and route parameter through `src/middleware/validate.ts`. Unknown or malformed input receives `400`.
+- **SQL injection:** Sequelize `where`/`findByPk`/`update`/`destroy` APIs use bound parameters; there are no interpolated raw SQL queries.
+- **Auth storage:** Passwords are hashed with bcrypt (cost 10) in `beforeCreate` and `beforeUpdate` hooks and stripped from responses. IDs are UUIDs validated before lookup.
+- **Sessions:** In production, `SESSION_SECRET` is required, cookies are `secure`, `httpOnly`, and `sameSite: lax`, and `trust proxy` is enabled for Render's TLS-terminating proxy.
+- **Request limits:** JSON and URL-encoded bodies are capped at 10 kb. HTML output is escaped through EJS `<%= %>`.
+- **Error handling:** Production error pages do not expose stack traces or internal messages.
+- **Dependencies:** Security overrides live in `pnpm-workspace.yaml`; `pnpm audit --audit-level high` passes with no known vulnerabilities, and CI/Dependabot keep dependencies current.
+
+## Project structure
+
+```text
+.
+├── src/
+│   ├── app.ts                  Express app, session, routes, health check, error handler
+│   ├── server.ts               Port parsing, HTTP server lifecycle, startup helpers
+│   ├── bin/www.ts              CLI entrypoint with testable main-module guard
+│   ├── db.ts                   Schema sync and idempotent admin seeding
+│   ├── config/
+│   │   ├── database.ts         Sequelize factory (PostgreSQL or SQLite)
+│   │   └── env.ts              dotenv bootstrap
+│   ├── controllers/            Users, URLs, stores, and auth helper controllers
+│   ├── models/                 User, Url, Store models and auth hooks
+│   ├── routes/                 Express routers with validation middleware
+│   ├── middleware/validate.ts  Zod validation middleware and error formatting
+│   ├── validation/schemas.ts   Zod schemas and inferred input types
+│   ├── utils/                  Error, password, and project-path helpers
+│   └── types/express.d.ts      `req.validated` typing
+├── views/                      EJS pages and partials (header, footer, theme init)
+├── public/
+│   ├── stylesheets/style.css   Theme tokens, layout, components, responsive styles
+│   └── javascripts/theme.js    Light/dark/system switcher and persistence
+├── tests/                      Vitest suites, setup, and HTTP mocks
+├── docs/screenshots/           README screenshots
+├── config/config.json          SQLite defaults for development/test/production
+├── .github/workflows/          CI and dependency-check workflows
+├── Dockerfile                  Multi-stage production image
+├── render.yaml                 Render Blueprint (web service + PostgreSQL)
+├── example.env                 Environment template
+├── AGENTS.md                   Contributor and AI-agent conventions
+└── package.json                Scripts, pinned packageManager, dependencies
+```
+
+## Testing and quality
+
+```bash
+pnpm check          # typecheck + coverage + production build
+pnpm test:coverage  # detailed coverage report at coverage/index.html
+```
+
+- Tests run against in-memory SQLite and cover unit, Supertest integration, validation failures, SQL-injection payloads, production session/app branches, server/CLI helpers, and database configuration.
+- Coverage thresholds are enforced **per file** at 100% for statements, branches, functions, and lines. The gate intentionally fails if any `src/**/*.ts` file regresses.
+- `pnpm typecheck` includes tests and configuration files under strict TypeScript settings.
+
+## CI and dependency checks
+
+- **`.github/workflows/ci.yml`** — on pushes to `master`, pull requests, and manual dispatch: frozen pnpm install, typecheck, 100% coverage gate (uploads the coverage report artifact), and production build.
+- **`.github/workflows/dependency-checks.yml`** — on pull requests, pushes to `master`, weekly schedule, and manual dispatch:
+  - Dependency Review fails PRs introducing high/critical vulnerabilities and comments the summary on failure.
+  - `pnpm audit --audit-level high` verifies the lockfile.
+  - An informational outdated-dependency report is written to the workflow summary.
+- **`.github/dependabot.yml`** — weekly grouped updates for pnpm dependencies, GitHub Actions, and Docker.
+
+## Deploy to Render
+
+The repository includes a ready-to-use [`render.yaml`](render.yaml) Blueprint:
+
+1. In Render, choose **New → Blueprint** and select this repository.
+2. Apply the Blueprint. It provisions:
+   - A free Node web service (`url-shortener`) built with `pnpm check` and started with `node dist/bin/www.js`.
+   - A free Render PostgreSQL database (`url-shortener-db`), wired into `POSTGRES_URL`.
+   - A generated `SESSION_SECRET`, `NODE_ENV=production`, Node `24.24.0`, and health check `/health`.
+3. Optionally provide `ADMIN_EMAIL` and a strong `ADMIN_PASS` when prompted to seed an admin user on first boot. These are marked `sync: false`, so you can also add them later in the service's Environment settings and restart.
+4. Push to `master` (or click **Manual Deploy**) to deploy. Render provides TLS, so secure production session cookies work as expected.
+
+> Free Render web services spin down after inactivity and wake on the next request. For a permanent custom domain or always-on instance, upgrade the service plan in Render.
+
+## Docker
+
+```bash
+docker build -t url-shortener .
+docker run --rm -p 3000:3000 \
+  -e SESSION_SECRET="$(openssl rand -base64 32)" \
+  url-shortener
+```
+
+Then check the health endpoint at [http://localhost:3000/health](http://localhost:3000/health). The image builds with Node 24 and pnpm 12.30.1 in a multi-stage build, prunes development dependencies, runs as the non-root `node` user, and serves the Vite-built bundle. Pass `POSTGRES_URL` for durable PostgreSQL storage; otherwise the container writes to its local SQLite file.
+
+## Contributing
+
+Contributions are welcome. Please follow [`AGENTS.md`](AGENTS.md) for project conventions, branch policy (never commit to `master` directly), the 100% coverage requirement, and the `pnpm check` gate before opening a pull request.
