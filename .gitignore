@@ -1,3 +1,8 @@
 /node_modules
 .env
 .next
+dist
+database.sqlite3
+*.sqlite3
+*.log
+.DS_Store

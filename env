@@ -1,9 +1,17 @@
 PORT=
+NODE_ENV=
+SESSION_SECRET=
+
+# Admin seed user (individual values)
 ADMIN_NAME=
 ADMIN_LAST_NAME=
 ADMIN_USERNAME=
 ADMIN_PHONE=
 ADMIN_EMAIL=
 ADMIN_PASS=
+
+# Optional JSON object with the admin user details (takes precedence)
+ADMIN_USER=
+
+# PostgreSQL connection string. If unset, SQLite is used locally.
 POSTGRES_URL=
-SESSION_SECRET=
