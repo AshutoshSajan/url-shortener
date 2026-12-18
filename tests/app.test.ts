@@ -22,22 +22,23 @@ afterAll(async () => {
 });
 
 describe('page routes', () => {
-  it('serves health, landing, static assets and API home', async () => {
+  it('serves health checks and the React application shell', async () => {
     const health = await request(app).get('/health');
     expect(health.status).toBe(200);
     expect(health.body).toEqual({ status: 'ok' });
 
-    const landing = await request(app).get('/');
-    expect(landing.status).toBe(200);
-    expect(landing.text).toContain('Short links');
+    for (const route of ['/', '/shorten', '/login', '/register']) {
+      const page = await request(app).get(route);
+      expect(page.status).toBe(200);
+      expect(page.text).toContain('<div id="root"></div>');
+      expect(page.text).toContain('/src/client/main.tsx');
+    }
+  });
 
-    const apiHome = await request(app).get('/api/v1/home');
-    expect(apiHome.status).toBe(200);
-    expect(apiHome.text).toContain('Shorten a URL');
-
-    const stylesheet = await request(app).get('/stylesheets/style.css');
-    expect(stylesheet.status).toBe(200);
-    expect(stylesheet.text).toContain('--');
+  it('returns JSON 404 responses for unknown API routes', async () => {
+    const response = await request(app).get('/api/v1/unknown');
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({ success: false, msg: 'Not Found' });
   });
 
   it('redirects multi-segment GET requests to home', async () => {
@@ -48,20 +49,12 @@ describe('page routes', () => {
 });
 
 describe('user routes', () => {
-  it('renders login and registration forms', async () => {
-    const login = await request(app).get('/api/v1/users/login');
-    expect(login.status).toBe(200);
-    expect(login.text).toContain('Welcome back');
-
-    const register = await request(app).get('/api/v1/users/register');
-    expect(register.status).toBe(200);
-    expect(register.text).toContain('Create your account');
-  });
-
-  it('rejects invalid registration payloads with form errors', async () => {
+  it('rejects invalid registration payloads with validation errors', async () => {
     const missing = await request(app).post('/api/v1/users/register').send({});
     expect(missing.status).toBe(400);
-    expect(missing.text).toContain('alert-error');
+    expect(missing.body.success).toBe(false);
+    expect(missing.body.msg).toContain('name is required');
+    expect(missing.body.errors.length).toBeGreaterThan(0);
 
     const mismatch = await request(app).post('/api/v1/users/register').send({
       firstName: 'Alice',
@@ -73,7 +66,8 @@ describe('user routes', () => {
       confirmPassword: 'different123',
     });
     expect(mismatch.status).toBe(400);
-    expect(mismatch.text).toContain('Passwords do not match');
+    expect(mismatch.body.success).toBe(false);
+    expect(mismatch.body.msg).toContain('Passwords do not match');
   });
 
   it('registers a user and rejects duplicate account details', async () => {
@@ -88,8 +82,18 @@ describe('user routes', () => {
     };
 
     const created = await request(app).post('/api/v1/users/register').send(payload);
-    expect(created.status).toBe(302);
-    expect(created.headers.location).toBe('/api/v1/users/login');
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({
+      success: true,
+      msg: 'Account created',
+      user: {
+        firstName: 'Alice',
+        lastName: 'Smith',
+        userName: 'alice',
+        email: 'alice@example.com',
+      },
+    });
+    expect(created.body.user).not.toHaveProperty('password');
 
     const user = await User.findOne({ where: { email: 'alice@example.com' } });
     expect(user).not.toBeNull();
@@ -99,7 +103,8 @@ describe('user routes', () => {
       .post('/api/v1/users/register')
       .send({ ...payload, userName: 'alice2' });
     expect(duplicate.status).toBe(400);
-    expect(duplicate.text).toContain('alert-error');
+    expect(duplicate.body.success).toBe(false);
+    expect(typeof duplicate.body.msg).toBe('string');
   });
 
   it('validates and authenticates login attempts', async () => {
@@ -107,25 +112,38 @@ describe('user routes', () => {
       .post('/api/v1/users/login')
       .send({ email: "admin@example.com' OR '1'='1", password: '' });
     expect(invalid.status).toBe(400);
-    expect(invalid.text).toContain('alert-error');
+    expect(invalid.body.success).toBe(false);
+    expect(invalid.body.msg).toContain('should be a proper email address');
 
     const missing = await request(app)
       .post('/api/v1/users/login')
       .send({ email: 'missing@example.com', password: 'Password123!' });
     expect(missing.status).toBe(401);
-    expect(missing.text).toContain('Invalid email or password');
+    expect(missing.body).toEqual({ success: false, msg: 'Invalid email or password' });
 
     const wrongPassword = await request(app)
       .post('/api/v1/users/login')
       .send({ email: 'alice@example.com', password: 'wrong-password' });
     expect(wrongPassword.status).toBe(401);
-    expect(wrongPassword.text).toContain('Invalid email or password');
+    expect(wrongPassword.body).toEqual({
+      success: false,
+      msg: 'Invalid email or password',
+    });
 
     const success = await request(app)
       .post('/api/v1/users/login')
       .send({ email: 'alice@example.com', password: 'Password123!' });
     expect(success.status).toBe(200);
-    expect(success.text).toContain('Shorten a URL');
+    expect(success.body).toMatchObject({
+      success: true,
+      msg: 'Signed in successfully',
+      user: {
+        id: aliceId,
+        email: 'alice@example.com',
+        userName: 'alice',
+      },
+    });
+    expect(success.body.user).not.toHaveProperty('password');
   });
 
   it('lists users and fetches users without leaking passwords', async () => {
@@ -179,8 +197,8 @@ describe('user routes', () => {
     const updated = await request(app)
       .put(`/api/v1/users/${aliceId}`)
       .send({ firstName: 'Alicia', lastName: 'Jones' });
-    expect(updated.status).toBe(302);
-    expect(updated.headers.location).toBe('/');
+    expect(updated.status).toBe(200);
+    expect(updated.body).toEqual({ success: true, msg: 'User updated' });
 
     const fetched = await request(app).get(`/api/v1/users/${aliceId}`);
     expect(fetched.body.firstName).toBe('Alicia');
@@ -190,7 +208,8 @@ describe('user routes', () => {
       .put(`/api/v1/users/${aliceId}`)
       .send({ firstName: 'Al' });
     expect(invalidBody.status).toBe(400);
-    expect(invalidBody.text).toContain('alert-error');
+    expect(invalidBody.body.success).toBe(false);
+    expect(invalidBody.body.msg).toContain('name must be between 3 and 30 letters');
 
     const invalidId = await request(app)
       .put('/api/v1/users/not-a-uuid')
@@ -201,7 +220,7 @@ describe('user routes', () => {
       .put(`/api/v1/users/${missingUuid}`)
       .send({ firstName: 'Alicia' });
     expect(missing.status).toBe(404);
-    expect(missing.text).toContain('user not found');
+    expect(missing.body).toEqual({ success: false, msg: 'user not found' });
   });
 
   it('deletes users and handles missing or invalid ids', async () => {
@@ -213,13 +232,13 @@ describe('user routes', () => {
       email: 'bob@example.com',
       password: 'Password123!',
     });
-    expect(temp.status).toBe(302);
+    expect(temp.status).toBe(201);
     const bob = await User.findOne({ where: { email: 'bob@example.com' } });
     expect(bob).not.toBeNull();
 
     const deleted = await request(app).delete(`/api/v1/users/${bob!.id}`);
-    expect(deleted.status).toBe(302);
-    expect(deleted.headers.location).toBe('/api/v1/users/login');
+    expect(deleted.status).toBe(200);
+    expect(deleted.body).toEqual({ success: true, msg: 'User deleted' });
 
     const missing = await request(app).delete(`/api/v1/users/${missingUuid}`);
     expect(missing.status).toBe(404);
@@ -231,31 +250,40 @@ describe('user routes', () => {
 });
 
 describe('url routes', () => {
-  it('creates short URLs and renders success or validation errors', async () => {
+  it('creates short URLs and returns validation or duplicate errors', async () => {
     const invalidUrl = await request(app).post('/api/v1/urls').send({
       url: 'http://example.com',
       slug: 'example-link',
     });
     expect(invalidUrl.status).toBe(400);
-    expect(invalidUrl.text).toContain('urls must use the https:// protocol');
+    expect(invalidUrl.body.success).toBe(false);
+    expect(invalidUrl.body.msg).toContain('urls must use the https:// protocol');
 
     const injection = await request(app).post('/api/v1/urls').send({
       url: 'https://example.com/safe',
       slug: "x'; DROP TABLE \"Urls\";--",
     });
     expect(injection.status).toBe(400);
-    expect(injection.text).toContain('slug may only contain letters');
+    expect(injection.body.msg).toContain('slug may only contain letters');
 
     const missing = await request(app).post('/api/v1/urls').send({});
     expect(missing.status).toBe(400);
-    expect(missing.text).toContain('alert-error');
+    expect(missing.body.success).toBe(false);
+    expect(missing.body.msg).toContain('url is required');
 
     const created = await request(app).post('/api/v1/urls').send({
       url: 'https://example.com/very/long/destination',
       slug: 'example-link',
     });
-    expect(created.status).toBe(200);
-    expect(created.text).toContain('url create');
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({
+      success: true,
+      msg: 'Short link created',
+      url: {
+        url: 'https://example.com/very/long/destination',
+        slug: 'example-link',
+      },
+    });
 
     const url = await Url.findOne({ where: { slug: 'example-link' } });
     expect(url).not.toBeNull();
@@ -265,7 +293,8 @@ describe('url routes', () => {
       slug: 'example-link',
     });
     expect(duplicate.status).toBe(400);
-    expect(duplicate.text).toContain('alert-error');
+    expect(duplicate.body.success).toBe(false);
+    expect(typeof duplicate.body.msg).toBe('string');
   });
 
   it('redirects known slugs and rejects unknown or invalid slugs', async () => {
@@ -344,7 +373,7 @@ describe('url routes', () => {
       url: 'https://example.com/temporary',
       slug: 'temp-link',
     });
-    expect(temp.status).toBe(200);
+    expect(temp.status).toBe(201);
     const tempUrl = await Url.findOne({ where: { slug: 'temp-link' } });
     expect(tempUrl).not.toBeNull();
 
@@ -405,13 +434,13 @@ describe('store routes', () => {
 });
 
 describe('error handling', () => {
-  it('renders 404 errors for unmatched non-GET requests', async () => {
-    const response = await request(app).post('/api/v1/does-not-exist').send({});
+  it('returns JSON 404 errors for unmatched non-GET requests', async () => {
+    const response = await request(app).post('/completely-unknown').send({});
     expect(response.status).toBe(404);
-    expect(response.text).toContain('Not Found');
+    expect(response.body).toEqual({ success: false, msg: 'Not Found' });
   });
 
-  it('renders detailed errors in development', () => {
+  it('returns detailed JSON errors in development', () => {
     const error = { status: 400, message: 'Bad request', stack: 'stack trace' };
     const req = { app: { get: vi.fn(() => 'development') } } as unknown as Request;
     const res = mockResponse();
@@ -420,12 +449,11 @@ describe('error handling', () => {
     errorHandler(error, req, res, next);
 
     expect(res.status).toHaveBeenCalledWith(400);
-    expect(res.locals.message).toBe('Bad request');
-    expect(res.locals.error).toBe(error);
-    expect(res.render).toHaveBeenCalledWith('error', {
-      message: 'Bad request',
-      error,
-      status: 400,
+    expect(res.json).toHaveBeenCalledWith({
+      success: false,
+      msg: 'Bad request',
+      error: 'Bad request',
+      stack: 'stack trace',
     });
   });
 
@@ -437,16 +465,15 @@ describe('error handling', () => {
     errorHandler(error, req, res, vi.fn());
 
     expect(res.status).toHaveBeenCalledWith(400);
-    expect(res.locals.message).toBe('Internal Server Error');
-    expect(res.locals.error).toBe(error);
-    expect(res.render).toHaveBeenCalledWith('error', {
-      message: 'Internal Server Error',
-      error,
-      status: 400,
+    expect(res.json).toHaveBeenCalledWith({
+      success: false,
+      msg: 'Internal Server Error',
+      error: undefined,
+      stack: undefined,
     });
   });
 
-  it('hides error details outside development and falls back to statusCode', () => {
+  it('hides error details outside development for client errors', () => {
     const error = { statusCode: 418, message: 'Sensitive internal detail' };
     const req = { app: { get: vi.fn(() => 'test') } } as unknown as Request;
     const res = mockResponse();
@@ -454,12 +481,29 @@ describe('error handling', () => {
     errorHandler(error, req, res, vi.fn());
 
     expect(res.status).toHaveBeenCalledWith(418);
-    expect(res.locals.message).toBe('Request failed');
-    expect(res.locals.error).toEqual({});
-    expect(res.render).toHaveBeenCalledWith('error', {
-      message: 'Request failed',
-      error: {},
-      status: 418,
+    expect(res.json).toHaveBeenCalledWith({ success: false, msg: 'Request failed' });
+  });
+
+  it('uses generic not found and server error messages outside development', () => {
+    const notFound = { status: 404, message: 'missing' };
+    const notFoundReq = { app: { get: vi.fn(() => 'test') } } as unknown as Request;
+    const notFoundRes = mockResponse();
+
+    errorHandler(notFound, notFoundReq, notFoundRes, vi.fn());
+
+    expect(notFoundRes.status).toHaveBeenCalledWith(404);
+    expect(notFoundRes.json).toHaveBeenCalledWith({ success: false, msg: 'Not Found' });
+
+    const serverError = { statusCode: 503, message: 'down' };
+    const errorReq = { app: { get: vi.fn(() => 'test') } } as unknown as Request;
+    const errorRes = mockResponse();
+
+    errorHandler(serverError, errorReq, errorRes, vi.fn());
+
+    expect(errorRes.status).toHaveBeenCalledWith(503);
+    expect(errorRes.json).toHaveBeenCalledWith({
+      success: false,
+      msg: 'Internal Server Error',
     });
   });
 
@@ -471,6 +515,9 @@ describe('error handling', () => {
     errorHandler(error, req, res, vi.fn());
 
     expect(res.status).toHaveBeenCalledWith(500);
-    expect(res.locals.message).toBe('Internal Server Error');
+    expect(res.json).toHaveBeenCalledWith({
+      success: false,
+      msg: 'Internal Server Error',
+    });
   });
 });

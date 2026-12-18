@@ -7,11 +7,19 @@ export default {
   createUrl: async (req: Request, res: Response): Promise<void> => {
     try {
       const { url, slug } = req.validated as CreateUrlInput;
-      await Url.create({ url, slug });
-      res.render('home', { msg: 'url create', err: '' });
+      const created = await Url.create({ url, slug });
+      res.status(201).json({
+        success: true,
+        msg: 'Short link created',
+        url: {
+          id: created.id,
+          url: created.url,
+          slug: created.slug,
+        },
+      });
     } catch (error) {
       console.error(error);
-      res.status(400).render('home', { msg: '', err: getErrorMessage(error) });
+      res.status(400).json({ success: false, msg: getErrorMessage(error) });
     }
   },
 

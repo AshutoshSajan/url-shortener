@@ -4,10 +4,11 @@ Guidance for AI coding agents and contributors working in this repository.
 
 ## Project summary
 
-URL Shortener is a server-rendered Express application written in TypeScript, bundled
-with Vite for production, styled with a custom light/dark/system theme, and validated
-with Zod. It stores data in SQLite by default and in PostgreSQL when `POSTGRES_URL` is
-set. The UI is rendered with EJS; client-side JavaScript is intentionally minimal.
+URL Shortener is a React 19 single-page application (Vite + React Router) served by
+an Express 5 JSON API written in TypeScript, styled with a custom light/dark/system
+theme, and validated with Zod. The React client builds to `dist/client`; the Express
+server builds to `dist/bin/www.js`. It stores data in SQLite by default and in
+PostgreSQL when `POSTGRES_URL` is set.
 
 ## Branch and collaboration rules
 
@@ -28,8 +29,9 @@ set. The UI is rendered with EJS; client-side JavaScript is intentionally minima
 - **TypeScript:** strict ESM (`"type": "module"`, `module`/`moduleResolution: NodeNext`).
   Relative imports in `src/` and `tests/` must include the `.js` extension. Use
   `import type` for type-only imports (`verbatimModuleSyntax` is enabled).
-- **Build:** Vite SSR bundle (`vite.config.ts`) emits `dist/bin/www.js`. `tsc` is used for
-  typechecking only (`noEmit: true`) and includes tests and config files.
+- **Build:** `vite.config.ts` builds the React client to `dist/client`;
+  `vite.server.config.ts` bundles the Express server to `dist/bin/www.js`. `tsc` is used
+  for typechecking only (`noEmit: true`) and includes tests and config files.
 - **Supply chain:** security overrides and `allowBuilds` live in `pnpm-workspace.yaml`
   (pnpm 12 ignores a `pnpm` field in `package.json`). Keep `minimumReleaseAgeExclude`
   entries for the TypeScript 7 native packages if TS 7.1.2 is used. Run `pnpm audit` when
@@ -41,35 +43,45 @@ set. The UI is rendered with EJS; client-side JavaScript is intentionally minima
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm dev` | Start the TypeScript server with `vite-node --watch` |
+| `pnpm dev` | Start the Express API watcher (port `PORT`, default 3000) and Vite dev server (port 5173) together |
 | `pnpm typecheck` | Run `tsc --noEmit` across `src/`, `tests/`, and config files |
 | `pnpm test` | Run Vitest once |
 | `pnpm test:coverage` | Run Vitest with the 100% per-file coverage gate |
-| `pnpm build` | Build the production SSR bundle into `dist/` |
+| `pnpm build` | Build the React client (`dist/client`) and Express server bundle (`dist/bin/www.js`) |
 | `pnpm check` | Run typecheck, coverage tests, and build (required before commit) |
 | `pnpm start` | Run the built server (`node dist/bin/www.js`) |
 
 ## Application architecture
 
 ```
+index.html                  Vite HTML shell with inline pre-paint theme initialization
 src/
-  app.ts                    Express app, middleware, routes, production secret check, error handler
+  app.ts                    Express app, static client assets, API routes, health check, error handler
   server.ts                 Port parsing, HTTP server lifecycle, error/listening helpers
   bin/www.ts                CLI entrypoint + testable isMainModule/runCli guard
   db.ts                     Schema sync and idempotent admin seeding
+  client/
+    main.tsx                React entry point mounted into #root
+    App.tsx                 BrowserRouter routes + unknown-path redirect
+    api.ts                  Typed fetch helpers (ApiError, shorten, login, register)
+    theme.tsx               Theme utilities, persistence, ThemeSwitcher component
+    styles.css              Theme tokens, layout, components, responsive styles
+    components/             SiteLayout and StatusAlert
+    pages/                  HomePage, ShortenPage, LoginPage, RegisterPage
   config/database.ts        Sequelize factory (POSTGRES_URL or SQLite config)
   config/env.ts             dotenv side-effect import
   models/                   Sequelize models + auth hooks
-  controllers/              Route handlers (users, urls, stores, auth helper)
+  controllers/              JSON route handlers (users, urls, stores, auth helper)
   routes/                   Express routers + Zod validation wiring
   validation/schemas.ts     Zod schemas and inferred input types
   middleware/validate.ts    Reusable Zod validation middleware
   utils/                    Path resolution, error/password helpers
-  types/express.d.ts        `req.validated` typing
-views/                      EJS templates + `partials/` (header, footer, theme-init)
-public/                     Static CSS and theme JavaScript
+  types/                    express.d.ts (`req.validated`) and assets.d.ts (CSS imports)
+scripts/dev.mjs             Runs the Express API watcher and Vite dev server together
+vite.config.ts              Client build, dev server, and API/slug proxy
+vite.server.config.ts       Express server bundle configuration
 config/config.json          Development/test/production SQLite defaults
-tests/                      Vitest suites, setup, and HTTP mock helpers
+tests/                      Vitest suites (server + jsdom React), setup, and HTTP mock helpers
 ```
 
 Startup flow: `src/bin/www.ts` guards on `process.argv[1]`, calls `startServer()` in
@@ -77,6 +89,13 @@ Startup flow: `src/bin/www.ts` guards on `process.argv[1]`, calls `startServer()
 seed), and only then listens. `getProjectRoot()` walks up from the bundled file to find
 `package.json`; keep using it instead of assumptions about `__dirname` because the built
 entry lives under `dist/bin/`.
+
+Serving flow: in production Express serves `dist/client` static assets and sends
+`dist/client/index.html` for `/`, `/shorten`, `/login`, and `/register` (React Router handles
+client-side navigation). In development `app.ts` sends the root `index.html` and Vite serves
+the client on port 5173 while proxying `/api`, `/health`, and single-segment slugs to the
+Express `PORT` (default 3000). Keep the server's `clientRoutes` list in sync with routes in
+`src/client/App.tsx`.
 
 ## Environment and database rules
 
@@ -101,37 +120,43 @@ Key variables are documented in `example.env`. Never commit real secrets.
   `validate` middleware. Controllers read inputs from `req.validated` and cast to the
   inferred types in `src/validation/schemas.ts`; do not read raw `req.body`/`req.query` for
   validated fields.
-- HTML routes pass an `onInvalid` renderer (e.g., 400 with form error); API routes return
-  JSON `{ success: false, msg, errors }` with HTTP 400.
+- API validation failures return JSON `{ success: false, msg, errors }` with HTTP 400.
 - Use parameterized Sequelize methods (`where`, `findByPk`, model updates/destroys). Never
   concatenate user input into SQL or use `sequelize.query` with interpolation.
 - Keep the password policy in sync between `src/validation/schemas.ts`, the Sequelize
-  model validation, and the HTML form pattern/hint in `views/register.ejs`.
-- Use EJS escaped output `<%= %>` for untrusted values; only use `<%- %>` for trusted
-  partial includes. Request bodies are limited to 10kb. Error stack/details are only
-  exposed when Express `env` is `development`.
+  model validation, and the registration form pattern/hint in
+  `src/client/pages/RegisterPage.tsx`.
+- React escapes untrusted output by default; do not use `dangerouslySetInnerHTML` or inject
+  untrusted HTML. Request bodies are limited to 10kb. Error stack/details are only exposed
+  in JSON responses when Express `env` is `development`.
 
 ## UI and theme rules
 
-- UI is EJS + one CSS file (`public/stylesheets/style.css`) + `public/javascripts/theme.js`.
+- UI is React 19 + React Router in `src/client/`, with one CSS file
+  (`src/client/styles.css`) and theme logic in `src/client/theme.tsx`.
 - Themes are driven by CSS custom properties on `:root[data-theme="light"]` and
   `:root[data-theme="dark"]`, with a `prefers-color-scheme` fallback. Supported
   preferences are `light`, `dark`, and `system`, persisted in localStorage under
   `theme-preference`.
-- `views/partials/theme-init.ejs` runs inline in `<head>` to set the theme before paint
-  and avoid flashing. `public/javascripts/theme.js` updates buttons' `aria-pressed` state
-  and listens for OS color-scheme changes when the preference is `system`.
-- Every page includes `views/partials/header.ejs` and `views/partials/footer.ejs`. Keep
-  the theme switcher accessible (keyboard focus, labels, pressed state) and responsive.
+- The inline script in `index.html` sets the theme before paint to avoid flashing.
+  `ThemeSwitcher` updates buttons' `aria-pressed` state and listens for OS color-scheme
+  changes when the preference is `system`.
+- Every page renders through `SiteLayout` with the shared header, navigation, theme
+  switcher, and footer. Keep controls keyboard accessible and responsive. Use React
+  `<Link>` for internal navigation and call JSON API helpers from `src/client/api.ts`.
 - When UI changes, regenerate the real browser screenshots in `docs/screenshots/` and
   update references in `README.md` if screenshots are added or renamed.
 
 ## Testing requirements
 
-- `vitest.config.ts` enforces **100% coverage for every `src/**/*.ts` file** (lines,
+- `vitest.config.ts` enforces **100% coverage for every `src/**/*.{ts,tsx}` file** (lines,
   functions, branches, statements; `src/types/**/*.d.ts` excluded). Do not lower
   thresholds, add broad excludes, or delete tests to make coverage pass — add focused
   tests and remove dead code instead.
+- `vitest.config.ts` defaults to the `node` environment. React tests live in
+  `tests/client.test.tsx` with `// @vitest-environment jsdom`, Testing Library, and
+  `@testing-library/user-event`; stub `fetch` and `window.matchMedia` locally and restore
+  globals after each test.
 - `tests/setup.ts` sets `NODE_ENV=test` and blanks local env keys before modules load. Any
   test that mutates `process.env` must restore it, and tests using the shared Sequelize
   instance must close it in `afterAll` when the module is loaded fresh.
@@ -151,10 +176,10 @@ Key variables are documented in `example.env`. Never commit real secrets.
   updates npm, GitHub Actions, and Docker weekly.
 - Use pinned latest action versions; check current releases before bumping.
 - `Dockerfile` is multi-stage (`node:24-trixie-slim`, pnpm 12.30.1, production prune,
-  non-root `node` user, writable `/app`). Keep the Trixie base image because the `sqlite3`
-  prebuilt binary requires glibc 2.38+ (Bookworm ships glibc 2.36). Smoke test changes
-  with `docker build` and a container request to `/health` (set `SESSION_SECRET` for
-  production mode).
+  non-root `node` user, writable `/app`). It copies `dist/` (React client + server bundle)
+  and `config/`. Keep the Trixie base image because the `sqlite3` prebuilt binary requires
+  glibc 2.38+ (Bookworm ships glibc 2.36). Smoke test changes with `docker build` and a
+  container request to `/health` (set `SESSION_SECRET` for production mode).
 - `render.yaml` is a Render Blueprint: free Node web service + free Render PostgreSQL,
   build runs `pnpm check`, start runs `node dist/bin/www.js`, health check `/health`,
   `SESSION_SECRET` generated, optional admin credentials prompted via `sync: false`.
