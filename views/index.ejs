@@ -1,17 +1,29 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
   <head>
-    <title><%= title %></title>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>URL Shortener</title>
+    <%- include('partials/theme-init') %>
     <link rel="stylesheet" href="/stylesheets/style.css" />
-    <link
-      rel="stylesheet"
-      href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.0/css/bootstrap.min.css"
-      integrity="sha384-9aIt2nRpC12Uk9gS9baDl411NQApFmC26EwAOH8WgZl5MYYxFfc+NcPb1dKGj7Sk"
-      crossorigin="anonymous"
-    />
   </head>
   <body>
-    <h1><%= title %></h1>
-    <p>Welcome To <%= title %> App</p>
+    <%- include('partials/header') %>
+
+    <main class="hero">
+      <span class="eyebrow">Fast · Simple · Reliable</span>
+      <h1>Short links,<br /><span class="gradient-text">made simple.</span></h1>
+      <p>
+        Turn long URLs into clean, shareable slugs in seconds with a lightweight
+        TypeScript and Express service.
+      </p>
+      <div class="hero-actions">
+        <a class="btn" href="/api/v1/home">Shorten a URL</a>
+        <a class="btn btn-ghost" href="/api/v1/users/register">Create account</a>
+      </div>
+    </main>
+
+    <%- include('partials/footer') %>
   </body>
 </html>

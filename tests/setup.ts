@@ -1,0 +1,13 @@
+process.env.NODE_ENV = 'test';
+process.env.PORT = '';
+process.env.SESSION_SECRET = '';
+process.env.POSTGRES_URL = '';
+process.env.PGSSL = '';
+process.env.DB_LOGGING = '';
+process.env.ADMIN_USER = '';
+process.env.ADMIN_EMAIL = '';
+process.env.ADMIN_PASS = '';
+process.env.ADMIN_NAME = '';
+process.env.ADMIN_LAST_NAME = '';
+process.env.ADMIN_USERNAME = '';
+process.env.ADMIN_PHONE = '';

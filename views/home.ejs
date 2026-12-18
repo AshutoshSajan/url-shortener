@@ -3,45 +3,59 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link
-      rel="stylesheet"
-      href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.0/css/bootstrap.min.css"
-      integrity="sha384-9aIt2nRpC12Uk9gS9baDl411NQApFmC26EwAOH8WgZl5MYYxFfc+NcPb1dKGj7Sk"
-      crossorigin="anonymous"
-    />
-    <title>Document</title>
+    <meta name="color-scheme" content="light dark" />
+    <title>Shorten a URL · URL Shortener</title>
+    <%- include('partials/theme-init') %>
+    <link rel="stylesheet" href="/stylesheets/style.css" />
   </head>
   <body>
-    <div class="container">
-      <form action="/api/v1/urls" method="POST">
-        <% if(msg || err) {%>
-        <label><%= msg || err %></label>
+    <%- include('partials/header') %>
+
+    <main class="page-shell">
+      <section class="card">
+        <h1>Shorten a URL</h1>
+        <p class="subtitle">Paste a secure https link and choose a memorable slug.</p>
+
+        <% if (typeof msg !== "undefined" && msg) { %>
+        <div class="alert alert-success" role="status"><%= msg %></div>
+        <% } %> <% if (typeof err !== "undefined" && err) { %>
+        <div class="alert alert-error" role="alert"><%= err %></div>
         <% } %>
 
-        <div class="form-group">
-          <label for="url-input">URL</label>
-          <input
-            type="text"
-            class="form-control"
-            name="url"
-            id="url-input"
-            placeholder="Enter URL"
-            required
-          />
-        </div>
-        <div class="form-group">
-          <label for="slug-input">Slug</label>
-          <input
-            type="text"
-            class="form-control"
-            name="slug"
-            id="slug-input"
-            placeholder="Enter slug"
-            required
-          />
-        </div>
-        <button type="submit" class="btn btn-primary">Submit</button>
-      </form>
-    </div>
+        <form action="/api/v1/urls" method="POST">
+          <div class="field">
+            <label for="url-input">Destination URL</label>
+            <input
+              type="url"
+              name="url"
+              id="url-input"
+              placeholder="https://example.com/a/very/long/link"
+              autocomplete="url"
+              maxlength="2048"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="slug-input">Custom slug</label>
+            <input
+              type="text"
+              name="slug"
+              id="slug-input"
+              placeholder="my-link"
+              pattern="[A-Za-z0-9_-]+"
+              title="Use letters, numbers, hyphens, or underscores"
+              maxlength="64"
+              required
+            />
+            <p class="field-hint">Letters, numbers, hyphens, and underscores only.</p>
+          </div>
+
+          <button type="submit" class="btn btn-block">Create short link</button>
+        </form>
+      </section>
+    </main>
+
+    <%- include('partials/footer') %>
   </body>
 </html>

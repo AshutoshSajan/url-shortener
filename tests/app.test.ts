@@ -1,0 +1,476 @@
+import type { Request } from 'express';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import app, { errorHandler } from '../src/app.js';
+import { initializeDatabase } from '../src/db.js';
+import { sequelize, Store, Url, User } from '../src/models/index.js';
+import { mockResponse } from './mockHttp.js';
+
+const missingUuid = '550e8400-e29b-41d4-a716-446655440099';
+let aliceId = '';
+
+beforeAll(async () => {
+  process.env.ADMIN_EMAIL = 'admin@example.com';
+  process.env.ADMIN_PASS = 'AdminPass123!';
+  await initializeDatabase();
+  process.env.ADMIN_EMAIL = '';
+  process.env.ADMIN_PASS = '';
+});
+
+afterAll(async () => {
+  await sequelize.close();
+});
+
+describe('page routes', () => {
+  it('serves health, landing, static assets and API home', async () => {
+    const health = await request(app).get('/health');
+    expect(health.status).toBe(200);
+    expect(health.body).toEqual({ status: 'ok' });
+
+    const landing = await request(app).get('/');
+    expect(landing.status).toBe(200);
+    expect(landing.text).toContain('Short links');
+
+    const apiHome = await request(app).get('/api/v1/home');
+    expect(apiHome.status).toBe(200);
+    expect(apiHome.text).toContain('Shorten a URL');
+
+    const stylesheet = await request(app).get('/stylesheets/style.css');
+    expect(stylesheet.status).toBe(200);
+    expect(stylesheet.text).toContain('--');
+  });
+
+  it('redirects multi-segment GET requests to home', async () => {
+    const response = await request(app).get('/some/unknown/deep/path');
+    expect(response.status).toBe(302);
+    expect(response.headers.location).toBe('/');
+  });
+});
+
+describe('user routes', () => {
+  it('renders login and registration forms', async () => {
+    const login = await request(app).get('/api/v1/users/login');
+    expect(login.status).toBe(200);
+    expect(login.text).toContain('Welcome back');
+
+    const register = await request(app).get('/api/v1/users/register');
+    expect(register.status).toBe(200);
+    expect(register.text).toContain('Create your account');
+  });
+
+  it('rejects invalid registration payloads with form errors', async () => {
+    const missing = await request(app).post('/api/v1/users/register').send({});
+    expect(missing.status).toBe(400);
+    expect(missing.text).toContain('alert-error');
+
+    const mismatch = await request(app).post('/api/v1/users/register').send({
+      firstName: 'Alice',
+      lastName: 'Smith',
+      userName: 'alice',
+      phone: '1234567890',
+      email: 'alice@example.com',
+      password: 'Password123!',
+      confirmPassword: 'different123',
+    });
+    expect(mismatch.status).toBe(400);
+    expect(mismatch.text).toContain('Passwords do not match');
+  });
+
+  it('registers a user and rejects duplicate account details', async () => {
+    const payload = {
+      firstName: 'Alice',
+      lastName: 'Smith',
+      userName: 'alice',
+      phone: '1234567890',
+      email: 'alice@example.com',
+      password: 'Password123!',
+      confirmPassword: 'Password123!',
+    };
+
+    const created = await request(app).post('/api/v1/users/register').send(payload);
+    expect(created.status).toBe(302);
+    expect(created.headers.location).toBe('/api/v1/users/login');
+
+    const user = await User.findOne({ where: { email: 'alice@example.com' } });
+    expect(user).not.toBeNull();
+    aliceId = user!.id;
+
+    const duplicate = await request(app)
+      .post('/api/v1/users/register')
+      .send({ ...payload, userName: 'alice2' });
+    expect(duplicate.status).toBe(400);
+    expect(duplicate.text).toContain('alert-error');
+  });
+
+  it('validates and authenticates login attempts', async () => {
+    const invalid = await request(app)
+      .post('/api/v1/users/login')
+      .send({ email: "admin@example.com' OR '1'='1", password: '' });
+    expect(invalid.status).toBe(400);
+    expect(invalid.text).toContain('alert-error');
+
+    const missing = await request(app)
+      .post('/api/v1/users/login')
+      .send({ email: 'missing@example.com', password: 'Password123!' });
+    expect(missing.status).toBe(401);
+    expect(missing.text).toContain('Invalid email or password');
+
+    const wrongPassword = await request(app)
+      .post('/api/v1/users/login')
+      .send({ email: 'alice@example.com', password: 'wrong-password' });
+    expect(wrongPassword.status).toBe(401);
+    expect(wrongPassword.text).toContain('Invalid email or password');
+
+    const success = await request(app)
+      .post('/api/v1/users/login')
+      .send({ email: 'alice@example.com', password: 'Password123!' });
+    expect(success.status).toBe(200);
+    expect(success.text).toContain('Shorten a URL');
+  });
+
+  it('lists users and fetches users without leaking passwords', async () => {
+    const list = await request(app).get('/api/v1/users');
+    expect(list.status).toBe(200);
+    expect(list.body.success).toBe(true);
+    expect(list.body.users.length).toBeGreaterThan(0);
+    for (const user of list.body.users) {
+      expect(user).not.toHaveProperty('password');
+    }
+
+    const byEmail = await request(app).get('/api/v1/users/by-email').query({
+      email: 'alice@example.com',
+    });
+    expect(byEmail.status).toBe(200);
+    expect(byEmail.body.email).toBe('alice@example.com');
+    expect(byEmail.body).not.toHaveProperty('password');
+
+    const missingByEmail = await request(app).get('/api/v1/users/by-email').query({
+      email: 'missing@example.com',
+    });
+    expect(missingByEmail.status).toBe(404);
+    expect(missingByEmail.body).toEqual({ success: false, msg: 'user not found' });
+
+    const byId = await request(app).get(`/api/v1/users/${aliceId}`);
+    expect(byId.status).toBe(200);
+    expect(byId.body.id).toBe(aliceId);
+    expect(byId.body).not.toHaveProperty('password');
+
+    const invalidId = await request(app).get('/api/v1/users/not-a-uuid');
+    expect(invalidId.status).toBe(400);
+    expect(invalidId.body.success).toBe(false);
+
+    const missingById = await request(app).get(`/api/v1/users/${missingUuid}`);
+    expect(missingById.status).toBe(404);
+    expect(missingById.body).toEqual({ success: false, msg: 'user not found' });
+  });
+
+  it('blocks SQL injection attempts through validated query inputs', async () => {
+    const injection = await request(app).get('/api/v1/users/by-email').query({
+      email: "' OR 1=1 --",
+    });
+    expect(injection.status).toBe(400);
+    expect(injection.body.success).toBe(false);
+
+    const users = await User.findAll();
+    expect(users.length).toBeGreaterThan(0);
+  });
+
+  it('updates users and validates update payloads', async () => {
+    const updated = await request(app)
+      .put(`/api/v1/users/${aliceId}`)
+      .send({ firstName: 'Alicia', lastName: 'Jones' });
+    expect(updated.status).toBe(302);
+    expect(updated.headers.location).toBe('/');
+
+    const fetched = await request(app).get(`/api/v1/users/${aliceId}`);
+    expect(fetched.body.firstName).toBe('Alicia');
+    expect(fetched.body.lastName).toBe('Jones');
+
+    const invalidBody = await request(app)
+      .put(`/api/v1/users/${aliceId}`)
+      .send({ firstName: 'Al' });
+    expect(invalidBody.status).toBe(400);
+    expect(invalidBody.text).toContain('alert-error');
+
+    const invalidId = await request(app)
+      .put('/api/v1/users/not-a-uuid')
+      .send({ firstName: 'Alicia' });
+    expect(invalidId.status).toBe(400);
+
+    const missing = await request(app)
+      .put(`/api/v1/users/${missingUuid}`)
+      .send({ firstName: 'Alicia' });
+    expect(missing.status).toBe(404);
+    expect(missing.text).toContain('user not found');
+  });
+
+  it('deletes users and handles missing or invalid ids', async () => {
+    const temp = await request(app).post('/api/v1/users/register').send({
+      firstName: 'Bob',
+      lastName: 'Builder',
+      userName: 'bob',
+      phone: '0987654321',
+      email: 'bob@example.com',
+      password: 'Password123!',
+    });
+    expect(temp.status).toBe(302);
+    const bob = await User.findOne({ where: { email: 'bob@example.com' } });
+    expect(bob).not.toBeNull();
+
+    const deleted = await request(app).delete(`/api/v1/users/${bob!.id}`);
+    expect(deleted.status).toBe(302);
+    expect(deleted.headers.location).toBe('/api/v1/users/login');
+
+    const missing = await request(app).delete(`/api/v1/users/${missingUuid}`);
+    expect(missing.status).toBe(404);
+    expect(missing.body).toEqual({ success: false, msg: 'user not found' });
+
+    const invalidId = await request(app).delete('/api/v1/users/not-a-uuid');
+    expect(invalidId.status).toBe(400);
+  });
+});
+
+describe('url routes', () => {
+  it('creates short URLs and renders success or validation errors', async () => {
+    const invalidUrl = await request(app).post('/api/v1/urls').send({
+      url: 'http://example.com',
+      slug: 'example-link',
+    });
+    expect(invalidUrl.status).toBe(400);
+    expect(invalidUrl.text).toContain('urls must use the https:// protocol');
+
+    const injection = await request(app).post('/api/v1/urls').send({
+      url: 'https://example.com/safe',
+      slug: "x'; DROP TABLE \"Urls\";--",
+    });
+    expect(injection.status).toBe(400);
+    expect(injection.text).toContain('slug may only contain letters');
+
+    const missing = await request(app).post('/api/v1/urls').send({});
+    expect(missing.status).toBe(400);
+    expect(missing.text).toContain('alert-error');
+
+    const created = await request(app).post('/api/v1/urls').send({
+      url: 'https://example.com/very/long/destination',
+      slug: 'example-link',
+    });
+    expect(created.status).toBe(200);
+    expect(created.text).toContain('url create');
+
+    const url = await Url.findOne({ where: { slug: 'example-link' } });
+    expect(url).not.toBeNull();
+
+    const duplicate = await request(app).post('/api/v1/urls').send({
+      url: 'https://example.com/other',
+      slug: 'example-link',
+    });
+    expect(duplicate.status).toBe(400);
+    expect(duplicate.text).toContain('alert-error');
+  });
+
+  it('redirects known slugs and rejects unknown or invalid slugs', async () => {
+    const rootRedirect = await request(app).get('/example-link');
+    expect(rootRedirect.status).toBe(302);
+    expect(rootRedirect.headers.location).toBe('https://example.com/very/long/destination');
+
+    const apiRedirect = await request(app).get('/api/v1/urls/example-link');
+    expect(apiRedirect.status).toBe(302);
+    expect(apiRedirect.headers.location).toBe('https://example.com/very/long/destination');
+
+    const missingRoot = await request(app).get('/missing-link');
+    expect(missingRoot.status).toBe(404);
+    expect(missingRoot.text).toBe('URL not found');
+
+    const invalidRoot = await request(app).get('/bad.slug');
+    expect(invalidRoot.status).toBe(404);
+    expect(invalidRoot.text).toBe('URL not found');
+
+    const missingApi = await request(app).get('/api/v1/urls/missing-link');
+    expect(missingApi.status).toBe(404);
+    expect(missingApi.text).toBe('URL not found');
+
+    const invalidApi = await request(app).get('/api/v1/urls/bad.slug');
+    expect(invalidApi.status).toBe(400);
+    expect(invalidApi.body.success).toBe(false);
+
+    const injection = await request(app).get(
+      `/api/v1/urls/${encodeURIComponent("' OR '1'='1")}`
+    );
+    expect(injection.status).toBe(400);
+    expect(injection.body.success).toBe(false);
+
+    const stillThere = await Url.findOne({ where: { slug: 'example-link' } });
+    expect(stillThere).not.toBeNull();
+  });
+
+  it('updates URLs and validates ids and payloads', async () => {
+    const url = await Url.findOne({ where: { slug: 'example-link' } });
+    expect(url).not.toBeNull();
+
+    const updated = await request(app)
+      .put(`/api/v1/urls/update/${url!.id}`)
+      .send({ url: 'https://example.org/updated' });
+    expect(updated.status).toBe(200);
+    expect(updated.body).toEqual({ success: true });
+
+    const redirect = await request(app).get('/example-link');
+    expect(redirect.headers.location).toBe('https://example.org/updated');
+
+    const invalidId = await request(app)
+      .put('/api/v1/urls/update/not-a-uuid')
+      .send({ url: 'https://example.org/updated' });
+    expect(invalidId.status).toBe(400);
+
+    const invalidBody = await request(app)
+      .put(`/api/v1/urls/update/${url!.id}`)
+      .send({});
+    expect(invalidBody.status).toBe(400);
+    expect(invalidBody.body.msg).toContain('nothing to update');
+
+    const invalidUrl = await request(app)
+      .put(`/api/v1/urls/update/${url!.id}`)
+      .send({ url: 'ftp://example.org' });
+    expect(invalidUrl.status).toBe(400);
+
+    const missing = await request(app)
+      .put(`/api/v1/urls/update/${missingUuid}`)
+      .send({ slug: 'renamed-link' });
+    expect(missing.status).toBe(404);
+    expect(missing.body).toEqual({ success: false, msg: 'url not found' });
+  });
+
+  it('deletes URLs and handles missing or invalid ids', async () => {
+    const temp = await request(app).post('/api/v1/urls').send({
+      url: 'https://example.com/temporary',
+      slug: 'temp-link',
+    });
+    expect(temp.status).toBe(200);
+    const tempUrl = await Url.findOne({ where: { slug: 'temp-link' } });
+    expect(tempUrl).not.toBeNull();
+
+    const deleted = await request(app).delete(`/api/v1/urls/${tempUrl!.id}`);
+    expect(deleted.status).toBe(200);
+    expect(deleted.body).toEqual({ success: true });
+
+    const missing = await request(app).delete(`/api/v1/urls/${missingUuid}`);
+    expect(missing.status).toBe(404);
+    expect(missing.body).toEqual({ success: false, msg: 'url not found' });
+
+    const invalidId = await request(app).delete('/api/v1/urls/not-a-uuid');
+    expect(invalidId.status).toBe(400);
+
+    const gone = await request(app).get('/temp-link');
+    expect(gone.status).toBe(404);
+  });
+});
+
+describe('store routes', () => {
+  it('lists stores with user details but without passwords', async () => {
+    const response = await request(app).get('/api/v1/stores');
+    expect(response.status).toBe(200);
+    expect(Array.isArray(response.body)).toBe(true);
+    expect(response.body.length).toBeGreaterThan(0);
+    expect(JSON.stringify(response.body)).not.toContain('"password"');
+  });
+
+  it('fetches stores by id and validates ids', async () => {
+    const store = await Store.findOne();
+    expect(store).not.toBeNull();
+
+    const found = await request(app).get(`/api/v1/stores/${store!.id}`);
+    expect(found.status).toBe(200);
+    expect(found.body.id).toBe(store!.id);
+    expect(found.body.User).toBeDefined();
+    expect(found.body.User).not.toHaveProperty('password');
+
+    const invalidId = await request(app).get('/api/v1/stores/not-a-uuid');
+    expect(invalidId.status).toBe(400);
+    expect(invalidId.body.success).toBe(false);
+
+    const missing = await request(app).get(`/api/v1/stores/${missingUuid}`);
+    expect(missing.status).toBe(404);
+    expect(missing.body).toEqual({ success: false, msg: 'store not found' });
+  });
+
+  it('returns placeholder store mutations', async () => {
+    const created = await request(app).post('/api/v1/stores');
+    expect(created.text).toBe('create store');
+
+    const updated = await request(app).put('/api/v1/stores');
+    expect(updated.text).toBe('update store');
+
+    const deleted = await request(app).delete('/api/v1/stores');
+    expect(deleted.text).toBe('delete store');
+  });
+});
+
+describe('error handling', () => {
+  it('renders 404 errors for unmatched non-GET requests', async () => {
+    const response = await request(app).post('/api/v1/does-not-exist').send({});
+    expect(response.status).toBe(404);
+    expect(response.text).toContain('Not Found');
+  });
+
+  it('renders detailed errors in development', () => {
+    const error = { status: 400, message: 'Bad request', stack: 'stack trace' };
+    const req = { app: { get: vi.fn(() => 'development') } } as unknown as Request;
+    const res = mockResponse();
+    const next = vi.fn();
+
+    errorHandler(error, req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.locals.message).toBe('Bad request');
+    expect(res.locals.error).toBe(error);
+    expect(res.render).toHaveBeenCalledWith('error', {
+      message: 'Bad request',
+      error,
+      status: 400,
+    });
+  });
+
+  it('falls back to a generic message in development when the error has no message', () => {
+    const error = { status: 400 };
+    const req = { app: { get: vi.fn(() => 'development') } } as unknown as Request;
+    const res = mockResponse();
+
+    errorHandler(error, req, res, vi.fn());
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.locals.message).toBe('Internal Server Error');
+    expect(res.locals.error).toBe(error);
+    expect(res.render).toHaveBeenCalledWith('error', {
+      message: 'Internal Server Error',
+      error,
+      status: 400,
+    });
+  });
+
+  it('hides error details outside development and falls back to statusCode', () => {
+    const error = { statusCode: 418, message: 'Sensitive internal detail' };
+    const req = { app: { get: vi.fn(() => 'test') } } as unknown as Request;
+    const res = mockResponse();
+
+    errorHandler(error, req, res, vi.fn());
+
+    expect(res.status).toHaveBeenCalledWith(418);
+    expect(res.locals.message).toBe('Request failed');
+    expect(res.locals.error).toEqual({});
+    expect(res.render).toHaveBeenCalledWith('error', {
+      message: 'Request failed',
+      error: {},
+      status: 418,
+    });
+  });
+
+  it('falls back to HTTP 500 when no status is provided', () => {
+    const error = {};
+    const req = { app: { get: vi.fn(() => 'test') } } as unknown as Request;
+    const res = mockResponse();
+
+    errorHandler(error, req, res, vi.fn());
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.locals.message).toBe('Internal Server Error');
+  });
+});
