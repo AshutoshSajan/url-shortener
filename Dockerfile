@@ -1,4 +1,4 @@
-FROM node:24-trixie-slim AS build
+FROM node:25-trixie-slim AS build
 RUN npm install -g pnpm@12.30.1
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -6,7 +6,7 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build && pnpm prune --prod
 
-FROM node:24-trixie-slim AS runtime
+FROM node:25-trixie-slim AS runtime
 ENV NODE_ENV=production
 ENV PORT=3000
 WORKDIR /app
