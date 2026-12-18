@@ -1,8 +1,6 @@
 import './config/env.js';
 import path from 'node:path';
 import chalk from 'chalk';
-import cookieParser from 'cookie-parser';
-import connectFlash from 'connect-flash';
 import SequelizeStoreFactory from 'connect-session-sequelize';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
@@ -48,26 +46,33 @@ app.use(
   })
 );
 
-app.use(connectFlash());
-
-// view engine setup
-app.set('views', path.join(projectRoot, 'views'));
-app.set('view engine', 'ejs');
-
 app.use(morgan(isProduction ? 'combined' : 'dev'));
 app.use(express.json({ limit: '10kb' }));
 app.use(express.urlencoded({ extended: false, limit: '10kb' }));
-app.use(cookieParser());
-app.use(express.static(path.join(projectRoot, 'public')));
+
+const clientDistDirectory = path.join(projectRoot, 'dist', 'client');
+if (isProduction) {
+  app.use(express.static(clientDistDirectory));
+}
 
 app.get('/health', (_req, res) => {
   res.status(200).json({ status: 'ok' });
 });
 
-app.use('/api/v1', apiRouter);
+const clientIndexFile = path.join(
+  projectRoot,
+  isProduction ? path.join('dist', 'client', 'index.html') : 'index.html'
+);
 
-app.get('/', (_req, res) => {
-  res.render('index', { title: 'URL Shortener' });
+const clientRoutes = ['/', '/shorten', '/login', '/register'];
+
+app.get(clientRoutes, (_req, res) => {
+  res.sendFile(clientIndexFile);
+});
+
+app.use('/api/v1', apiRouter);
+app.use('/api/v1', (_req, res) => {
+  res.status(404).json({ success: false, msg: 'Not Found' });
 });
 
 app.get(
@@ -112,12 +117,11 @@ export function errorHandler(
     message = 'Request failed';
   }
 
-  res.locals.message = message;
-  res.locals.error = isDevelopment ? error : {};
+  const body = isDevelopment
+    ? { success: false, msg: message, error: error.message, stack: error.stack }
+    : { success: false, msg: message };
 
-  // render the error page
-  res.status(status);
-  res.render('error', { message, error: res.locals.error, status });
+  res.status(status).json(body);
 }
 
 // error handler

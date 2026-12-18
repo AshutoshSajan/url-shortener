@@ -112,23 +112,16 @@ describe('usersController', () => {
     });
   });
 
-  it('renders the login, register and update forms', () => {
-    const loginRes = mockResponse();
-    usersController.getLoginForm(mockRequest(), loginRes);
-    expect(loginRes.render).toHaveBeenCalledWith('login', { msg: '', err: '' });
-
-    const registerRes = mockResponse();
-    usersController.getRegisterUserForm(mockRequest(), registerRes);
-    expect(registerRes.render).toHaveBeenCalledWith('register', { msg: '', err: '' });
-
-    const updateRes = mockResponse();
-    usersController.getUpdateUserForm(mockRequest(), updateRes);
-    expect(updateRes.render).toHaveBeenCalledWith('register', { msg: '', err: '' });
-  });
-
   it('logs in a user with a matching password', async () => {
     const hash = await bcrypt.hash('Password123!', 4);
-    vi.spyOn(User, 'findOne').mockResolvedValueOnce({ password: hash } as never);
+    vi.spyOn(User, 'findOne').mockResolvedValueOnce({
+      id: uuid,
+      firstName: 'Alice',
+      lastName: 'Smith',
+      userName: 'alice',
+      email: 'alice@example.com',
+      password: hash,
+    } as never);
     const res = mockResponse();
 
     await usersController.loginUser(
@@ -137,7 +130,17 @@ describe('usersController', () => {
     );
 
     expect(res.status).toHaveBeenCalledWith(200);
-    expect(res.render).toHaveBeenCalledWith('home', { msg: '', err: '' });
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      msg: 'Signed in successfully',
+      user: {
+        id: uuid,
+        firstName: 'Alice',
+        lastName: 'Smith',
+        userName: 'alice',
+        email: 'alice@example.com',
+      },
+    });
   });
 
   it('rejects unknown users and wrong passwords on login', async () => {
@@ -149,9 +152,9 @@ describe('usersController', () => {
       missingRes
     );
     expect(missingRes.status).toHaveBeenCalledWith(401);
-    expect(missingRes.render).toHaveBeenCalledWith('login', {
-      msg: '',
-      err: 'Invalid email or password',
+    expect(missingRes.json).toHaveBeenCalledWith({
+      success: false,
+      msg: 'Invalid email or password',
     });
 
     const hash = await bcrypt.hash('Password123!', 4);
@@ -162,9 +165,9 @@ describe('usersController', () => {
       wrongRes
     );
     expect(wrongRes.status).toHaveBeenCalledWith(401);
-    expect(wrongRes.render).toHaveBeenCalledWith('login', {
-      msg: '',
-      err: 'Invalid email or password',
+    expect(wrongRes.json).toHaveBeenCalledWith({
+      success: false,
+      msg: 'Invalid email or password',
     });
     expect(consoleSpy).not.toHaveBeenCalled();
   });
@@ -181,14 +184,20 @@ describe('usersController', () => {
 
     expect(consoleSpy).toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(500);
-    expect(res.render).toHaveBeenCalledWith('login', {
-      msg: '',
-      err: 'Unable to log in right now',
+    expect(res.json).toHaveBeenCalledWith({
+      success: false,
+      msg: 'Unable to log in right now',
     });
   });
 
-  it('registers users and redirects to login', async () => {
-    vi.spyOn(User, 'create').mockResolvedValueOnce({ id: uuid } as never);
+  it('registers users and returns a safe user payload', async () => {
+    vi.spyOn(User, 'create').mockResolvedValueOnce({
+      id: uuid,
+      firstName: 'Alice',
+      lastName: 'Smith',
+      userName: 'alice',
+      email: 'alice@example.com',
+    } as never);
     const res = mockResponse();
     const body = {
       firstName: 'Alice',
@@ -202,7 +211,18 @@ describe('usersController', () => {
     await usersController.registerUser(mockRequest({ validated: body }), res);
 
     expect(User.create).toHaveBeenCalledWith(body);
-    expect(res.redirect).toHaveBeenCalledWith('/api/v1/users/login');
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      msg: 'Account created',
+      user: {
+        id: uuid,
+        firstName: 'Alice',
+        lastName: 'Smith',
+        userName: 'alice',
+        email: 'alice@example.com',
+      },
+    });
   });
 
   it('handles registration failures', async () => {
@@ -226,13 +246,13 @@ describe('usersController', () => {
 
     expect(consoleSpy).toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(400);
-    expect(res.render).toHaveBeenCalledWith('register', {
-      msg: '',
-      err: 'Email address already in use!',
+    expect(res.json).toHaveBeenCalledWith({
+      success: false,
+      msg: 'Email address already in use!',
     });
   });
 
-  it('updates existing users and redirects home', async () => {
+  it('updates existing users', async () => {
     const update = vi.fn().mockResolvedValue(undefined);
     vi.spyOn(User, 'findByPk').mockResolvedValueOnce({ id: uuid, update } as never);
     const res = mockResponse();
@@ -243,7 +263,8 @@ describe('usersController', () => {
     );
 
     expect(update).toHaveBeenCalledWith({ firstName: 'Alicia' });
-    expect(res.redirect).toHaveBeenCalledWith('/');
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith({ success: true, msg: 'User updated' });
   });
 
   it('handles missing users and failures when updating users', async () => {
@@ -255,9 +276,9 @@ describe('usersController', () => {
       missingRes
     );
     expect(missingRes.status).toHaveBeenCalledWith(404);
-    expect(missingRes.render).toHaveBeenCalledWith('register', {
-      msg: '',
-      err: 'user not found',
+    expect(missingRes.json).toHaveBeenCalledWith({
+      success: false,
+      msg: 'user not found',
     });
 
     vi.spyOn(User, 'findByPk').mockRejectedValueOnce(new Error('update failed'));
@@ -268,20 +289,21 @@ describe('usersController', () => {
     );
     expect(consoleSpy).toHaveBeenCalled();
     expect(errorRes.status).toHaveBeenCalledWith(500);
-    expect(errorRes.render).toHaveBeenCalledWith('register', {
-      msg: '',
-      err: 'update failed',
+    expect(errorRes.json).toHaveBeenCalledWith({
+      success: false,
+      msg: 'update failed',
     });
   });
 
-  it('deletes existing users and redirects to login', async () => {
+  it('deletes existing users', async () => {
     vi.spyOn(User, 'destroy').mockResolvedValueOnce(1);
     const res = mockResponse();
 
     await usersController.deleteUser(mockRequest({ params: { id: uuid } }), res);
 
     expect(User.destroy).toHaveBeenCalledWith({ where: { id: uuid } });
-    expect(res.redirect).toHaveBeenCalledWith('/api/v1/users/login');
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith({ success: true, msg: 'User deleted' });
   });
 
   it('handles missing users and failures when deleting users', async () => {
@@ -306,8 +328,12 @@ describe('usersController', () => {
 });
 
 describe('urlsController', () => {
-  it('creates short URLs and renders home', async () => {
-    vi.spyOn(Url, 'create').mockResolvedValueOnce({ id: uuid } as never);
+  it('creates short URLs', async () => {
+    vi.spyOn(Url, 'create').mockResolvedValueOnce({
+      id: uuid,
+      url: 'https://example.com',
+      slug: 'example',
+    } as never);
     const res = mockResponse();
 
     await urlsController.createUrl(
@@ -321,7 +347,12 @@ describe('urlsController', () => {
       url: 'https://example.com',
       slug: 'example',
     });
-    expect(res.render).toHaveBeenCalledWith('home', { msg: 'url create', err: '' });
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      msg: 'Short link created',
+      url: { id: uuid, url: 'https://example.com', slug: 'example' },
+    });
   });
 
   it('handles URL creation failures', async () => {
@@ -338,9 +369,9 @@ describe('urlsController', () => {
 
     expect(consoleSpy).toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(400);
-    expect(res.render).toHaveBeenCalledWith('home', {
-      msg: '',
-      err: 'slug already in use!',
+    expect(res.json).toHaveBeenCalledWith({
+      success: false,
+      msg: 'slug already in use!',
     });
   });
 
