@@ -8,6 +8,16 @@ import type {
   UpdateUserInput,
 } from '../validation/schemas.js';
 
+function serializeUser(user: User) {
+  return {
+    id: user.id,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    userName: user.userName,
+    email: user.email,
+  };
+}
+
 export default {
   getAllUsers: async (_req: Request, res: Response): Promise<void> => {
     try {
@@ -54,35 +64,31 @@ export default {
     }
   },
 
-  getLoginForm: (_req: Request, res: Response): void => {
-    res.render('login', { msg: '', err: '' });
-  },
-
-  getRegisterUserForm: (_req: Request, res: Response): void => {
-    res.render('register', { msg: '', err: '' });
-  },
-
   loginUser: async (req: Request, res: Response): Promise<void> => {
     try {
       const { email, password } = req.validated as LoginInput;
       const user = await User.findOne({ where: { email } });
 
       if (!user) {
-        res.status(401).render('login', { msg: '', err: 'Invalid email or password' });
+        res.status(401).json({ success: false, msg: 'Invalid email or password' });
         return;
       }
 
       const match = await validPassword(password, user.password);
 
       if (!match) {
-        res.status(401).render('login', { msg: '', err: 'Invalid email or password' });
+        res.status(401).json({ success: false, msg: 'Invalid email or password' });
         return;
       }
 
-      res.status(200).render('home', { msg: '', err: '' });
+      res.status(200).json({
+        success: true,
+        msg: 'Signed in successfully',
+        user: serializeUser(user),
+      });
     } catch (error) {
       console.error(error);
-      res.status(500).render('login', { msg: '', err: 'Unable to log in right now' });
+      res.status(500).json({ success: false, msg: 'Unable to log in right now' });
     }
   },
 
@@ -90,7 +96,7 @@ export default {
     try {
       const body = req.validated as RegisterUserInput;
 
-      await User.create({
+      const user = await User.create({
         firstName: body.firstName,
         lastName: body.lastName,
         userName: body.userName,
@@ -98,15 +104,15 @@ export default {
         email: body.email,
         password: body.password,
       });
-      res.redirect('/api/v1/users/login');
+      res.status(201).json({
+        success: true,
+        msg: 'Account created',
+        user: serializeUser(user),
+      });
     } catch (error) {
       console.error(error);
-      res.status(400).render('register', { msg: '', err: getErrorMessage(error) });
+      res.status(400).json({ success: false, msg: getErrorMessage(error) });
     }
-  },
-
-  getUpdateUserForm: (_req: Request, res: Response): void => {
-    res.render('register', { msg: '', err: '' });
   },
 
   updateUser: async (req: Request, res: Response): Promise<void> => {
@@ -114,16 +120,16 @@ export default {
       const user = await User.findByPk(getRouteParam(req.params.id));
 
       if (!user) {
-        res.status(404).render('register', { msg: '', err: 'user not found' });
+        res.status(404).json({ success: false, msg: 'user not found' });
         return;
       }
 
       const updates = req.validated as UpdateUserInput;
       await user.update(updates);
-      res.redirect('/');
+      res.status(200).json({ success: true, msg: 'User updated' });
     } catch (error) {
       console.error(error);
-      res.status(500).render('register', { msg: '', err: getErrorMessage(error) });
+      res.status(500).json({ success: false, msg: getErrorMessage(error) });
     }
   },
 
@@ -136,7 +142,7 @@ export default {
         return;
       }
 
-      res.redirect('/api/v1/users/login');
+      res.status(200).json({ success: true, msg: 'User deleted' });
     } catch (error) {
       console.error(error);
       res.status(500).json({ success: false, err: getErrorMessage(error), msg: 'server error' });

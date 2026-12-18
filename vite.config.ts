@@ -1,26 +1,27 @@
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
+import react from '@vitejs/plugin-react';
 
-const rootDir = path.dirname(fileURLToPath(import.meta.url));
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  const backend = {
+    target: `http://localhost:${env.PORT || '3000'}`,
+    changeOrigin: true,
+  };
 
-export default defineConfig({
-  publicDir: false,
-  build: {
-    ssr: true,
-    outDir: 'dist',
-    emptyOutDir: true,
-    target: 'node22',
-    sourcemap: true,
-    rolldownOptions: {
-      input: path.resolve(rootDir, 'src/bin/www.ts'),
-      output: {
-        format: 'es',
-        entryFileNames: 'bin/www.js',
+  return {
+    plugins: [react()],
+    build: {
+      outDir: 'dist/client',
+      emptyOutDir: true,
+      sourcemap: true,
+    },
+    server: {
+      port: 5173,
+      proxy: {
+        '/api': backend,
+        '/health': backend,
+        '^/(?!shorten$|login$|register$|health$)[A-Za-z0-9_-]+$': backend,
       },
     },
-  },
-  ssr: {
-    target: 'node',
-  },
+  };
 });
