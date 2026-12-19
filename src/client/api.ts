@@ -80,16 +80,28 @@ export interface RegisterPayload {
   confirmPassword: string;
 }
 
+export interface AuthUser {
+  id: string;
+  firstName: string;
+  lastName: string | null;
+  userName: string;
+  email: string;
+}
+
 export interface AuthResponse {
   success: true;
   msg: string;
-  user: {
-    id: string;
-    firstName: string;
-    lastName: string | null;
-    userName: string;
-    email: string;
-  };
+  user: AuthUser;
+}
+
+export interface CurrentUserResponse {
+  success: true;
+  user: AuthUser;
+}
+
+export interface LogoutResponse {
+  success: true;
+  msg: string;
 }
 
 export function createShortUrl(payload: ShortenPayload): Promise<ShortenResponse> {
@@ -110,5 +122,17 @@ export function registerUser(payload: RegisterPayload): Promise<AuthResponse> {
   return apiRequest<AuthResponse>('/api/v1/users/register', {
     method: 'POST',
     body: JSON.stringify(payload),
+  });
+}
+
+export function getCurrentUser(): Promise<CurrentUserResponse> {
+  return apiRequest<CurrentUserResponse>('/api/v1/users/me', {
+    method: 'GET',
+  });
+}
+
+export function logoutUser(): Promise<LogoutResponse> {
+  return apiRequest<LogoutResponse>('/api/v1/users/logout', {
+    method: 'POST',
   });
 }

@@ -64,6 +64,31 @@ export default {
     }
   },
 
+  getCurrentUser: async (req: Request, res: Response): Promise<void> => {
+    try {
+      const userId = req.session.userId;
+
+      if (!userId) {
+        res.status(401).json({ success: false, msg: 'Please sign in to continue' });
+        return;
+      }
+
+      const user = await User.findByPk(userId, {
+        attributes: { exclude: ['password'] },
+      });
+
+      if (!user) {
+        res.status(401).json({ success: false, msg: 'Please sign in to continue' });
+        return;
+      }
+
+      res.status(200).json({ success: true, user: serializeUser(user) });
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ success: false, msg: 'Unable to load your account right now' });
+    }
+  },
+
   loginUser: async (req: Request, res: Response): Promise<void> => {
     try {
       const { email, password } = req.validated as LoginInput;
@@ -81,6 +106,17 @@ export default {
         return;
       }
 
+      await new Promise<void>((resolve, reject) => {
+        req.session.regenerate((error) => {
+          if (error) {
+            reject(error);
+            return;
+          }
+          req.session.userId = user.id;
+          resolve();
+        });
+      });
+
       res.status(200).json({
         success: true,
         msg: 'Signed in successfully',
@@ -89,6 +125,25 @@ export default {
     } catch (error) {
       console.error(error);
       res.status(500).json({ success: false, msg: 'Unable to log in right now' });
+    }
+  },
+
+  logoutUser: async (req: Request, res: Response): Promise<void> => {
+    try {
+      await new Promise<void>((resolve, reject) => {
+        req.session.destroy((error) => {
+          if (error) {
+            reject(error);
+            return;
+          }
+          resolve();
+        });
+      });
+      res.clearCookie('connect.sid');
+      res.status(200).json({ success: true, msg: 'Signed out successfully' });
+    } catch (error) {
+      console.error(error);
+      res.status(500).json({ success: false, msg: 'Unable to sign out right now' });
     }
   },
 

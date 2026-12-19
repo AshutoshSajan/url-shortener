@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Sequelize } from 'sequelize';
 import { getProjectRoot } from '../utils/paths.js';
+import { createLibsqlDialectModule } from './libsql.js';
 
 export interface DatabaseEnvConfig {
   dialect: string;
@@ -46,6 +47,24 @@ export function createSequelize(options: CreateSequelizeOptions = {}): Sequelize
     idle: 10000,
   };
   const logging = env.DB_LOGGING === 'true' ? console.log : false;
+
+  if (env.TURSO_DATABASE_URL) {
+    const dialectModule = createLibsqlDialectModule({
+      url: env.TURSO_DATABASE_URL,
+      authToken: env.TURSO_AUTH_TOKEN,
+    });
+
+    return new Sequelize({
+      dialect: 'sqlite',
+      storage: env.TURSO_DATABASE_URL,
+      logging,
+      pool,
+      dialectModule,
+      dialectOptions: {
+        mode: dialectModule.OPEN_READWRITE,
+      },
+    });
+  }
 
   if (env.POSTGRES_URL) {
     return new Sequelize(env.POSTGRES_URL, {

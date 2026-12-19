@@ -119,6 +119,48 @@ describe('createSequelize', () => {
     await instance.close();
   });
 
+  it('uses Turso/libSQL when TURSO_DATABASE_URL is configured', async () => {
+    fs.mkdirSync(tempRoot, { recursive: true });
+    const databasePath = path.join(tempRoot, 'turso.sqlite3');
+    const instance = createSequelize({
+      env: {
+        TURSO_DATABASE_URL: `file:${databasePath}`,
+        TURSO_AUTH_TOKEN: 'test-token',
+        POSTGRES_URL: 'postgres://user:pass@localhost:5432/urls',
+      },
+    });
+
+    expect(instance.getDialect()).toBe('sqlite');
+    expect(getOptions(instance).storage).toBe(`file:${databasePath}`);
+
+    await instance.query('CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)');
+    await instance.query("INSERT INTO items (name) VALUES ('one')");
+
+    await instance.transaction(async (transaction) => {
+      await instance.query("INSERT INTO items (name) VALUES ('committed')", {
+        transaction,
+      });
+    });
+
+    await expect(
+      instance.transaction(async (transaction) => {
+        await instance.query("INSERT INTO items (name) VALUES ('rolled-back')", {
+          transaction,
+        });
+        throw new Error('roll back transaction');
+      })
+    ).rejects.toThrow('roll back transaction');
+
+    const [rows] = await instance.query('SELECT id, name FROM items ORDER BY id');
+    expect(rows).toEqual([
+      { id: 1, name: 'one' },
+      { id: 2, name: 'committed' },
+    ]);
+
+    await instance.query('DROP TABLE items');
+    await instance.close();
+  });
+
   it('uses POSTGRES_URL with SSL enabled when PGSSL is true', async () => {
     const instance = createSequelize({
       env: {
