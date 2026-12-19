@@ -304,8 +304,8 @@ pnpm test:coverage  # detailed coverage report at coverage/index.html
 
 ## CI and dependency checks
 
-- **`.github/workflows/ci.yml`** — on pushes to `master`, pull requests, and manual dispatch: frozen pnpm install, typecheck, 100% coverage gate (uploads the coverage report artifact), and production build.
-- **`.github/workflows/dependency-checks.yml`** — on pull requests, pushes to `master`, weekly schedule, and manual dispatch:
+- **`.github/workflows/ci.yml`** — on pushes to `dev` and `master`, pull requests, and manual dispatch: frozen pnpm install, typecheck, 100% coverage gate (uploads the coverage report artifact), and production build.
+- **`.github/workflows/dependency-checks.yml`** — on pull requests, pushes to `dev` and `master`, weekly schedule, and manual dispatch:
   - Dependency Review fails PRs introducing high/critical vulnerabilities and comments the summary on failure.
   - `pnpm audit --audit-level high` verifies the lockfile.
   - An informational outdated-dependency report is written to the workflow summary.
@@ -321,7 +321,7 @@ The repository includes a ready-to-use [`render.yaml`](render.yaml) Blueprint:
    - A free Render PostgreSQL database (`url-shortener-db`), wired into `POSTGRES_URL`.
    - A generated `SESSION_SECRET`, `NODE_ENV=production`, Node `24.24.0`, and health check `/health`.
 3. Optionally provide `ADMIN_EMAIL` and a strong `ADMIN_PASS` when prompted to seed an admin user on first boot. These are marked `sync: false`, so you can also add them later in the service's Environment settings and restart.
-4. Push to `master` (or click **Manual Deploy**) to deploy. Render provides TLS, so secure production cookies work as expected.
+4. Merge a `dev` -> `master` pull request (or click **Manual Deploy**) to deploy. Render provides TLS, so secure production cookies work as expected.
 
 > Free Render web services spin down after inactivity and wake on the next request. For a permanent custom domain or always-on instance, upgrade the service plan in Render.
 
@@ -338,4 +338,4 @@ Then check the health endpoint at [http://localhost:3000/health](http://localhos
 
 ## Contributing
 
-Contributions are welcome. Please follow [`AGENTS.md`](AGENTS.md) for project conventions, branch policy (never commit to `master` directly), the 100% coverage requirement, and the `pnpm check` gate before opening a pull request.
+Contributions are welcome. Please follow [`AGENTS.md`](AGENTS.md) for project conventions, branch policy (never commit directly to `dev` or `master`; open feature PRs against `dev` and promote via `dev` -> `master`), the 100% coverage requirement, and the `pnpm check` gate before opening a pull request.
