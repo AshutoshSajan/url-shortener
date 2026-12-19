@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { getErrorMessage, loginUser } from '../api.js';
+import { useAuth } from '../auth.js';
 import { PasswordInput } from '../components/PasswordInput.js';
 import { StatusAlert } from '../components/StatusAlert.js';
 import type { StatusMessage } from '../components/StatusAlert.js';
 
 export function LoginPage() {
+  const navigate = useNavigate();
+  const { setUser } = useAuth();
   const [status, setStatus] = useState<StatusMessage | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -21,14 +24,10 @@ export function LoginPage() {
         email: String(form.get('email')),
         password: String(form.get('password')),
       });
-      setStatus({
-        type: 'success',
-        message: result.msg,
-        next: { to: '/shorten', label: 'Shorten a URL' },
-      });
+      setUser(result.user);
+      navigate('/shorten');
     } catch (error) {
       setStatus({ type: 'error', message: getErrorMessage(error) });
-    } finally {
       setSubmitting(false);
     }
   };

@@ -1,7 +1,5 @@
 import bcrypt from 'bcrypt';
-import type { NextFunction } from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import authController from '../src/controllers/authController.js';
 import storesController from '../src/controllers/storesController.js';
 import urlsController from '../src/controllers/urlsController.js';
 import usersController from '../src/controllers/usersController.js';
@@ -112,7 +110,7 @@ describe('usersController', () => {
     });
   });
 
-  it('logs in a user with a matching password', async () => {
+  it('logs in a user with a matching password and starts a session', async () => {
     const hash = await bcrypt.hash('Password123!', 4);
     vi.spyOn(User, 'findOne').mockResolvedValueOnce({
       id: uuid,
@@ -122,13 +120,22 @@ describe('usersController', () => {
       email: 'alice@example.com',
       password: hash,
     } as never);
+    const session = {
+      userId: undefined as string | undefined,
+      regenerate: vi.fn((callback: (error?: Error | null) => void) => callback(null)),
+    };
     const res = mockResponse();
 
     await usersController.loginUser(
-      mockRequest({ validated: { email: 'alice@example.com', password: 'Password123!' } }),
+      mockRequest({
+        validated: { email: 'alice@example.com', password: 'Password123!' },
+        session,
+      }),
       res
     );
 
+    expect(session.regenerate).toHaveBeenCalledTimes(1);
+    expect(session.userId).toBe(uuid);
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({
       success: true,
@@ -143,8 +150,144 @@ describe('usersController', () => {
     });
   });
 
-  it('rejects unknown users and wrong passwords on login', async () => {
+  it('handles session regeneration errors during login', async () => {
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const hash = await bcrypt.hash('Password123!', 4);
+    vi.spyOn(User, 'findOne').mockResolvedValueOnce({
+      id: uuid,
+      firstName: 'Alice',
+      lastName: 'Smith',
+      userName: 'alice',
+      email: 'alice@example.com',
+      password: hash,
+    } as never);
+    const session = {
+      regenerate: vi.fn((callback: (error?: Error | null) => void) =>
+        callback(new Error('session store failed'))
+      ),
+    };
+    const res = mockResponse();
+
+    await usersController.loginUser(
+      mockRequest({
+        validated: { email: 'alice@example.com', password: 'Password123!' },
+        session,
+      }),
+      res
+    );
+
+    expect(consoleSpy).toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({
+      success: false,
+      msg: 'Unable to log in right now',
+    });
+  });
+
+  it('returns the current user from the session', async () => {
+    vi.spyOn(User, 'findByPk').mockResolvedValueOnce({
+      id: uuid,
+      firstName: 'Alice',
+      lastName: 'Smith',
+      userName: 'alice',
+      email: 'alice@example.com',
+    } as never);
+    const res = mockResponse();
+
+    await usersController.getCurrentUser(
+      mockRequest({ session: { userId: uuid } }),
+      res
+    );
+
+    expect(User.findByPk).toHaveBeenCalledWith(uuid, {
+      attributes: { exclude: ['password'] },
+    });
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      user: {
+        id: uuid,
+        firstName: 'Alice',
+        lastName: 'Smith',
+        userName: 'alice',
+        email: 'alice@example.com',
+      },
+    });
+  });
+
+  it('rejects current-user lookups without a valid session and handles failures', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const anonymousRes = mockResponse();
+    await usersController.getCurrentUser(mockRequest({ session: {} }), anonymousRes);
+    expect(anonymousRes.status).toHaveBeenCalledWith(401);
+    expect(anonymousRes.json).toHaveBeenCalledWith({
+      success: false,
+      msg: 'Please sign in to continue',
+    });
+
+    vi.spyOn(User, 'findByPk').mockResolvedValueOnce(null);
+    const missingRes = mockResponse();
+    await usersController.getCurrentUser(
+      mockRequest({ session: { userId: uuid } }),
+      missingRes
+    );
+    expect(missingRes.status).toHaveBeenCalledWith(401);
+    expect(missingRes.json).toHaveBeenCalledWith({
+      success: false,
+      msg: 'Please sign in to continue',
+    });
+
+    vi.spyOn(User, 'findByPk').mockRejectedValueOnce(new Error('lookup failed'));
+    const errorRes = mockResponse();
+    await usersController.getCurrentUser(
+      mockRequest({ session: { userId: uuid } }),
+      errorRes
+    );
+    expect(consoleSpy).toHaveBeenCalled();
+    expect(errorRes.status).toHaveBeenCalledWith(500);
+    expect(errorRes.json).toHaveBeenCalledWith({
+      success: false,
+      msg: 'Unable to load your account right now',
+    });
+  });
+
+  it('logs out authenticated users and destroys their session', async () => {
+    const session = {
+      destroy: vi.fn((callback: (error?: Error | null) => void) => callback(null)),
+    };
+    const res = mockResponse();
+
+    await usersController.logoutUser(mockRequest({ session }), res);
+
+    expect(session.destroy).toHaveBeenCalledTimes(1);
+    expect(res.clearCookie).toHaveBeenCalledWith('connect.sid');
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      msg: 'Signed out successfully',
+    });
+  });
+
+  it('handles logout failures', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const session = {
+      destroy: vi.fn((callback: (error?: Error | null) => void) =>
+        callback(new Error('destroy failed'))
+      ),
+    };
+    const res = mockResponse();
+
+    await usersController.logoutUser(mockRequest({ session }), res);
+
+    expect(consoleSpy).toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({
+      success: false,
+      msg: 'Unable to sign out right now',
+    });
+  });
+
+  it('rejects unknown users and wrong passwords on login', async () => {
     const missingRes = mockResponse();
     vi.spyOn(User, 'findOne').mockResolvedValueOnce(null);
     await usersController.loginUser(
@@ -169,7 +312,6 @@ describe('usersController', () => {
       success: false,
       msg: 'Invalid email or password',
     });
-    expect(consoleSpy).not.toHaveBeenCalled();
   });
 
   it('handles login failures', async () => {
@@ -575,63 +717,5 @@ describe('storesController', () => {
     const deleteRes = mockResponse();
     storesController.deleteStore(mockRequest(), deleteRes);
     expect(deleteRes.send).toHaveBeenCalledWith('delete store');
-  });
-});
-
-describe('authController', () => {
-  it('rejects unauthenticated requests', async () => {
-    const next = vi.fn();
-    const findByPk = vi.spyOn(User, 'findByPk');
-
-    await authController.isUserLoggedIn(
-      mockRequest(),
-      mockResponse(),
-      next as unknown as NextFunction
-    );
-
-    expect(findByPk).not.toHaveBeenCalled();
-    expect(next).toHaveBeenCalledTimes(1);
-    expect((next.mock.calls[0]![0] as Error).message).toBe('user is not authenticated');
-  });
-
-  it('rejects requests for users that do not exist', async () => {
-    vi.spyOn(User, 'findByPk').mockResolvedValueOnce(null);
-    const next = vi.fn();
-
-    await authController.isUserLoggedIn(
-      mockRequest({ user: { id: uuid } }),
-      mockResponse(),
-      next as unknown as NextFunction
-    );
-
-    expect(next).toHaveBeenCalledTimes(1);
-    expect((next.mock.calls[0]![0] as Error).message).toBe('user does not exist');
-  });
-
-  it('allows authenticated users to continue', async () => {
-    vi.spyOn(User, 'findByPk').mockResolvedValueOnce({ id: uuid } as never);
-    const next = vi.fn();
-
-    await authController.isUserLoggedIn(
-      mockRequest({ user: { id: uuid } }),
-      mockResponse(),
-      next as unknown as NextFunction
-    );
-
-    expect(next).toHaveBeenCalledWith();
-  });
-
-  it('forwards lookup failures to the next middleware', async () => {
-    const failure = new Error('lookup failed');
-    vi.spyOn(User, 'findByPk').mockRejectedValueOnce(failure);
-    const next = vi.fn();
-
-    await authController.isUserLoggedIn(
-      mockRequest({ user: { id: uuid } }),
-      mockResponse(),
-      next as unknown as NextFunction
-    );
-
-    expect(next).toHaveBeenCalledWith(failure);
   });
 });
