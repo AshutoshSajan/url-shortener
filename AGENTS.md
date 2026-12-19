@@ -43,7 +43,7 @@ PostgreSQL when `POSTGRES_URL` is set.
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm dev` | Start the Express API watcher (port `PORT`, default 3000) and Vite dev server (port 5173) together |
+| `pnpm dev` | Start Vite with HMR on `PORT` (default 3000) and the Express API watcher on `PORT + 1` together |
 | `pnpm typecheck` | Run `tsc --noEmit` across `src/`, `tests/`, and config files |
 | `pnpm test` | Run Vitest once |
 | `pnpm test:coverage` | Run Vitest with the 100% per-file coverage gate |
@@ -77,7 +77,7 @@ src/
   middleware/validate.ts    Reusable Zod validation middleware
   utils/                    Path resolution, error/password helpers
   types/                    express.d.ts (`req.validated`) and assets.d.ts (CSS imports)
-scripts/dev.mjs             Runs the Express API watcher and Vite dev server together
+scripts/dev.mjs             Runs Vite on PORT and the Express API watcher on PORT + 1
 vite.config.ts              Client build, dev server, and API/slug proxy
 vite.server.config.ts       Express server bundle configuration
 config/config.json          Development/test/production SQLite defaults
@@ -92,10 +92,9 @@ entry lives under `dist/bin/`.
 
 Serving flow: in production Express serves `dist/client` static assets and sends
 `dist/client/index.html` for `/`, `/shorten`, `/login`, and `/register` (React Router handles
-client-side navigation). In development `app.ts` sends the root `index.html` and Vite serves
-the client on port 5173 while proxying `/api`, `/health`, and single-segment slugs to the
-Express `PORT` (default 3000). Keep the server's `clientRoutes` list in sync with routes in
-`src/client/App.tsx`.
+client-side navigation). In development Vite serves the client on `PORT` (default 3000) while
+proxying `/api`, `/health`, and single-segment slugs to the Express watcher on `PORT + 1`. Keep
+the server's `clientRoutes` list in sync with routes in `src/client/App.tsx`.
 
 ## Environment and database rules
 

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { getErrorMessage, loginUser } from '../api.js';
+import { PasswordInput } from '../components/PasswordInput.js';
 import { StatusAlert } from '../components/StatusAlert.js';
 import type { StatusMessage } from '../components/StatusAlert.js';
 
@@ -20,7 +21,11 @@ export function LoginPage() {
         email: String(form.get('email')),
         password: String(form.get('password')),
       });
-      setStatus({ type: 'success', message: result.msg });
+      setStatus({
+        type: 'success',
+        message: result.msg,
+        next: { to: '/shorten', label: 'Shorten a URL' },
+      });
     } catch (error) {
       setStatus({ type: 'error', message: getErrorMessage(error) });
     } finally {
@@ -45,21 +50,20 @@ export function LoginPage() {
               id="email-input"
               placeholder="you@example.com"
               autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
               required
             />
           </div>
 
-          <div className="field">
-            <label htmlFor="password-input">Password</label>
-            <input
-              type="password"
-              name="password"
-              id="password-input"
-              placeholder="Enter your password"
-              autoComplete="current-password"
-              required
-            />
-          </div>
+          <PasswordInput
+            id="password-input"
+            label="Password"
+            name="password"
+            placeholder="Enter your password"
+            autoComplete="current-password"
+            required
+          />
 
           <button type="submit" className="btn btn-block" disabled={submitting}>
             {submitting ? 'Signing in...' : 'Sign in'}

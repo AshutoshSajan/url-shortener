@@ -123,6 +123,13 @@ body {
   padding: 0;
 }
 
+#root {
+  min-height: 100vh;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
 body {
   min-height: 100vh;
   display: flex;
@@ -221,15 +228,30 @@ input {
 
 .nav a {
   color: var(--muted);
-  transition: color 0.15s ease;
+  transition: color 0.15s ease, border-color 0.15s ease;
 }
 
-.nav a:hover {
+.nav a:not(.btn) {
+  padding-bottom: 0.25rem;
+  border-bottom: 2px solid transparent;
+}
+
+.nav a:hover,
+.nav a[aria-current="page"]:not(.btn) {
   color: var(--text);
+}
+
+.nav a[aria-current="page"]:not(.btn) {
+  border-bottom-color: var(--primary);
 }
 
 .nav .btn {
   color: var(--primary-contrast);
+}
+
+.nav .btn[aria-current="page"] {
+  background: linear-gradient(135deg, #4f46e5, #4338ca);
+  box-shadow: 0 12px 26px rgba(79, 70, 229, 0.34);
 }
 
 .theme-switcher {
@@ -288,7 +310,11 @@ input {
 .brand:focus-visible,
 .nav a:focus-visible,
 .btn:focus-visible,
-.theme-option:focus-visible {
+.theme-option:focus-visible,
+.password-toggle:focus-visible,
+.copy-button:focus-visible,
+.short-link:focus-visible,
+.alert-action:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -451,6 +477,36 @@ form {
   box-shadow: var(--focus-ring);
 }
 
+.password-control {
+  position: relative;
+  display: flex;
+}
+
+.password-control input {
+  padding-right: 4.35rem;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 0.35rem;
+  transform: translateY(-50%);
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.password-toggle:hover {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
 .field-hint {
   margin: 0;
   color: var(--muted);
@@ -515,6 +571,9 @@ form {
 }
 
 .alert {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
   margin-bottom: 1.25rem;
   padding: 0.78rem 0.95rem;
   border: 1px solid transparent;
@@ -535,6 +594,57 @@ form {
   border-color: var(--error-border);
   background: var(--error-bg);
   color: var(--error-text);
+}
+
+.alert-link {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--success-border);
+  border-radius: 9px;
+  background: var(--surface-solid);
+  color: var(--text);
+}
+
+.short-link {
+  flex: 1;
+  min-width: 0;
+  color: var(--primary);
+  font-weight: 650;
+  word-break: break-all;
+}
+
+.copy-button {
+  flex: none;
+  padding: 0.32rem 0.58rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.76rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.copy-button:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.alert-action {
+  align-self: flex-start;
+  color: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.alert-action:hover {
+  color: inherit;
+  opacity: 0.82;
 }
 
 .form-footer {
@@ -585,8 +695,8 @@ form {
     gap: 0.8rem;
   }
 
-  .nav a:not(.btn) {
-    display: none;
+  .header-actions {
+    gap: 0.65rem;
   }
 
   .theme-label {
@@ -611,6 +721,20 @@ form {
 }
 
 @media (max-width: 420px) {
+  .site-header {
+    padding: 0.85rem 0.85rem 0;
+  }
+
+  .header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .nav {
+    gap: 0.65rem;
+    font-size: 0.82rem;
+  }
+
   .brand {
     font-size: 0.98rem;
   }
@@ -621,7 +745,7 @@ form {
   }
 
   .nav .btn {
-    padding: 0.45rem 0.7rem;
+    padding: 0.45rem 0.65rem;
   }
 }
 

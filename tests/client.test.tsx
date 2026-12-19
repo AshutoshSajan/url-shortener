@@ -138,6 +138,13 @@ describe('client API helper', () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
     const generic = await apiRequest<{ ok: boolean }>('/health', { method: 'GET' });
     expect(generic).toEqual({ ok: true });
+
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(apiRequest('/health', { method: 'GET' })).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 0,
+      message: 'Unable to reach the server. Check your connection and try again.',
+    });
   });
 
   it('throws ApiError with a server message or fallback status', async () => {
@@ -288,6 +295,7 @@ describe('application routes and layout', () => {
 
     const shorten = renderAt('/shorten');
     expect(screen.getByRole('heading', { name: 'Shorten a URL' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Shorten' }).getAttribute('aria-current')).toBe('page');
     expect(screen.queryByRole('alert')).toBeNull();
     shorten.unmount();
 
@@ -297,6 +305,9 @@ describe('application routes and layout', () => {
 
     const register = renderAt('/register');
     expect(screen.getByRole('heading', { name: 'Create your account' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Get started' }).getAttribute('aria-current')).toBe(
+      'page'
+    );
     expect(screen.getByText(/Use at least 8 characters/)).toBeTruthy();
     register.unmount();
   });
@@ -339,7 +350,7 @@ describe('shorten page form', () => {
     renderAt('/shorten');
 
     await user.type(screen.getByLabelText('Destination URL'), 'https://example.com/long');
-    await user.type(screen.getByLabelText('Custom slug'), 'my-link');
+    await user.type(screen.getByLabelText('Custom slug (optional)'), 'my-link');
     await user.click(screen.getByRole('button', { name: 'Create short link' }));
 
     const loadingButton = await screen.findByRole('button', { name: 'Creating...' });
@@ -360,9 +371,20 @@ describe('shorten page form', () => {
 
     const status = await screen.findByRole('status');
     expect(status.textContent).toContain('Short link created');
-    expect(status.querySelector('a')?.getAttribute('href')).toBe('/my-link');
-    expect(status.querySelector('a')?.textContent).toBe('/my-link');
+    const link = status.querySelector('a');
+    expect(link?.getAttribute('href')).toBe('/my-link');
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.textContent).toBe('/my-link');
     expect(screen.getByRole('button', { name: 'Create short link' })).toBeTruthy();
+
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText');
+    await user.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/my-link`);
+    expect(await screen.findByRole('button', { name: 'Copied!' })).toBeTruthy();
+
+    writeText.mockRejectedValueOnce(new Error('Clipboard blocked'));
+    await user.click(screen.getByRole('button', { name: 'Copied!' }));
+    expect(await screen.findByRole('button', { name: 'Copy failed' })).toBeTruthy();
   });
 
   it('shows server validation errors and network failures', async () => {
@@ -377,14 +399,45 @@ describe('shorten page form', () => {
     renderAt('/shorten');
 
     await user.type(screen.getByLabelText('Destination URL'), 'https://example.com/long');
-    await user.type(screen.getByLabelText('Custom slug'), 'my-link');
+    await user.type(screen.getByLabelText('Custom slug (optional)'), 'my-link');
     await user.click(screen.getByRole('button', { name: 'Create short link' }));
 
     expect((await screen.findByRole('alert')).textContent).toContain('slug is required');
 
     fetchMock.mockRejectedValueOnce('network down');
     await user.click(screen.getByRole('button', { name: 'Create short link' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('network down');
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Unable to reach the server'
+    );
+  });
+
+  it('lets the server generate a slug when the custom slug is blank', async () => {
+    installMatchMedia(false);
+    const user = userEvent.setup();
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(
+        {
+          success: true,
+          msg: 'Short link created',
+          url: { id: '1', url: 'https://example.com/long', slug: 'generated123' },
+        },
+        { ok: true, status: 201 }
+      )
+    );
+
+    renderAt('/shorten');
+
+    await user.type(screen.getByLabelText('Destination URL'), 'https://example.com/long');
+    await user.click(screen.getByRole('button', { name: 'Create short link' }));
+
+    expect(await screen.findByRole('status')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledWith('/api/v1/urls', {
+      headers: { 'Content-Type': 'application/json' },
+      method: 'POST',
+      body: JSON.stringify({ url: 'https://example.com/long' }),
+    });
   });
 });
 
@@ -424,7 +477,29 @@ describe('login page form', () => {
     });
 
     expect((await screen.findByRole('status')).textContent).toContain('Signed in successfully');
+    expect(screen.getByRole('link', { name: 'Shorten a URL' }).getAttribute('href')).toBe(
+      '/shorten'
+    );
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy();
+  });
+
+  it('lets users reveal and hide their password', async () => {
+    installMatchMedia(false);
+    const user = userEvent.setup();
+    renderAt('/login');
+
+    const password = screen.getByLabelText('Password') as HTMLInputElement;
+    expect(password.type).toBe('password');
+    const show = screen.getByRole('button', { name: 'Show password' });
+    expect(show.getAttribute('aria-pressed')).toBe('false');
+
+    await user.click(show);
+    expect(password.type).toBe('text');
+    const hide = screen.getByRole('button', { name: 'Hide password' });
+    expect(hide.getAttribute('aria-pressed')).toBe('true');
+
+    await user.click(hide);
+    expect(password.type).toBe('password');
   });
 
   it('shows invalid credential errors', async () => {
@@ -494,6 +569,7 @@ describe('registration page form', () => {
     });
 
     expect((await screen.findByRole('status')).textContent).toContain('Account created');
+    expect(screen.getByRole('link', { name: 'Sign in now' }).getAttribute('href')).toBe('/login');
     expect(screen.getByRole('button', { name: 'Create account' })).toBeTruthy();
   });
 

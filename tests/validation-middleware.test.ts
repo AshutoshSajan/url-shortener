@@ -182,6 +182,12 @@ describe('validation schemas', () => {
       url: 'https://example.com',
       slug: 'example',
     });
+    expect(createUrlSchema.parse({ url: 'https://example.com' })).toEqual({
+      url: 'https://example.com',
+    });
+    expect(createUrlSchema.parse({ url: 'https://example.com', slug: '   ' })).toEqual({
+      url: 'https://example.com',
+    });
     expect(updateUrlSchema.parse({ url: 'https://example.com' })).toEqual({
       url: 'https://example.com',
     });

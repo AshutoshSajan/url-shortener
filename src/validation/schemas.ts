@@ -103,7 +103,10 @@ export const updateUserSchema = z.object({
 
 export const createUrlSchema = z.object({
   url: httpsUrlSchema,
-  slug: slugSchema,
+  slug: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    slugSchema.optional()
+  ),
 });
 
 export const updateUrlSchema = z
