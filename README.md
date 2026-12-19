@@ -90,7 +90,7 @@ TURSO_DATABASE_URL=libsql://<your-database>-<your-org>.turso.io
 TURSO_AUTH_TOKEN=<your-token>
 ```
 
-Local libSQL files such as `TURSO_DATABASE_URL=file:/tmp/url-shortener.sqlite3` are also supported for testing. To seed an admin user on startup, set `ADMIN_EMAIL` and a strong `ADMIN_PASS` in `.env` (or provide a JSON `ADMIN_USER` object). Seeding is idempotent and skipped when neither is configured.
+Use a separate Turso database and token for local development. Keep production database credentials in the Render service environment instead of pointing your local `.env` at the production database. Local libSQL files such as `TURSO_DATABASE_URL=file:/tmp/url-shortener.sqlite3` are also supported for testing. To seed an admin user on startup, set `ADMIN_EMAIL` and a strong `ADMIN_PASS` in `.env` (or provide a JSON `ADMIN_USER` object). Seeding is idempotent and skipped when neither is configured.
 
 ### Production build
 
@@ -368,7 +368,7 @@ docker run --rm -p 3000:3000 \
   url-shortener
 ```
 
-Then check the health endpoint at [http://localhost:3000/health](http://localhost:3000/health). The image builds with Node 24 and pnpm 12.30.1 in a multi-stage build, prunes development dependencies, runs as the non-root `node` user, and serves the Vite-built React client plus API from `dist/`. For durable external storage, pass `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for Turso (preferred) or `POSTGRES_URL` for PostgreSQL; otherwise the container writes to its local SQLite file.
+Then check the health endpoint at [http://localhost:3000/health](http://localhost:3000/health). The image builds with Node 25 (`node:25-trixie-slim`) and pnpm 12.30.1 in a multi-stage build, prunes development dependencies, runs as the non-root `node` user, and serves the Vite-built React client plus API from `dist/`. For durable external storage, pass `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` for Turso (preferred) or `POSTGRES_URL` for PostgreSQL; otherwise the container writes to its local SQLite file.
 
 ## Contributing
 
