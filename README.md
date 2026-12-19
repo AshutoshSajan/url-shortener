@@ -320,7 +320,7 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 ├── vitest.config.ts            Test environment and per-file 100% coverage gate
 ├── .github/workflows/          CI and dependency-check workflows
 ├── Dockerfile                  Multi-stage production image
-├── render.yaml                 Render Blueprint (web service + PostgreSQL)
+├── render.yaml                 Render Blueprint (Docker web service + Turso)
 ├── example.env                 Environment template
 ├── AGENTS.md                   Contributor and AI-agent conventions
 └── package.json                Scripts, pinned packageManager, dependencies
@@ -352,11 +352,8 @@ pnpm test:coverage  # detailed coverage report at coverage/index.html
 The repository includes a ready-to-use [`render.yaml`](render.yaml) Blueprint:
 
 1. In Render, choose **New → Blueprint** and select this repository.
-2. Apply the Blueprint. It provisions:
-   - A free Node web service (`url-shortener`) built with `pnpm check` and started with `node dist/bin/www.js`.
-   - A free Render PostgreSQL database (`url-shortener-db`), wired into `POSTGRES_URL` as a fallback database.
-   - A generated `SESSION_SECRET`, `NODE_ENV=production`, Node `24.24.0`, and health check `/health`.
-3. To use Turso instead of the bundled PostgreSQL database, add `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in the service's Environment settings and restart. Turso takes precedence over `POSTGRES_URL`.
+2. Apply the Blueprint. It provisions a free Docker web service (`url-shortener`) built from the repository `Dockerfile`, with `NODE_ENV=production`, a generated `SESSION_SECRET`, automatic deploys from `master`, and health check `/health`.
+3. Provide `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` when prompted; both are marked `sync: false`. Turso is the primary production database, and the app also supports `POSTGRES_URL` as a fallback. Without either, the container writes to its local SQLite file, which is not durable on Render.
 4. Optionally provide `ADMIN_EMAIL` and a strong `ADMIN_PASS` when prompted to seed an admin user on first boot. These are marked `sync: false`, so you can also add them later in the service's Environment settings and restart. After boot, register through `/register` or sign in with a seeded admin account before shortening links.
 5. Merge a `dev` -> `master` pull request (or click **Manual Deploy**) to deploy. Render provides TLS, so secure production cookies work as expected.
 
