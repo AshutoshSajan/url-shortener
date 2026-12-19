@@ -3,8 +3,10 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
+  const appPort = Number(process.env.PORT || env.PORT) || 3000;
+  const apiPort = appPort + 1;
   const backend = {
-    target: `http://localhost:${env.PORT || '3000'}`,
+    target: `http://localhost:${apiPort}`,
     changeOrigin: true,
   };
 
@@ -16,7 +18,8 @@ export default defineConfig(({ mode }) => {
       sourcemap: true,
     },
     server: {
-      port: 5173,
+      port: appPort,
+      strictPort: true,
       proxy: {
         '/api': backend,
         '/health': backend,

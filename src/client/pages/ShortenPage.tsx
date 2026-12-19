@@ -12,12 +12,14 @@ export function ShortenPage() {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
 
+    const slug = String(form.get('slug') || '').trim();
+
     setStatus(null);
     setSubmitting(true);
     try {
       const result = await createShortUrl({
         url: String(form.get('url')),
-        slug: String(form.get('slug')),
+        ...(slug ? { slug } : {}),
       });
       setStatus({
         type: 'success',
@@ -38,7 +40,7 @@ export function ShortenPage() {
     <main className="page-shell">
       <section className="card">
         <h1>Shorten a URL</h1>
-        <p className="subtitle">Paste a secure https link and choose a memorable slug.</p>
+        <p className="subtitle">Paste a secure https link and add an optional custom slug.</p>
 
         <StatusAlert status={status} />
 
@@ -51,13 +53,16 @@ export function ShortenPage() {
               id="url-input"
               placeholder="https://example.com/a/very/long/link"
               autoComplete="url"
+              autoCapitalize="none"
+              spellCheck={false}
               maxLength={2048}
               required
             />
+            <p className="field-hint">Only secure https:// links are supported.</p>
           </div>
 
           <div className="field">
-            <label htmlFor="slug-input">Custom slug</label>
+            <label htmlFor="slug-input">Custom slug (optional)</label>
             <input
               type="text"
               name="slug"
@@ -65,10 +70,14 @@ export function ShortenPage() {
               placeholder="my-link"
               pattern="[A-Za-z0-9_-]+"
               title="Use letters, numbers, hyphens, or underscores"
+              autoCapitalize="none"
+              spellCheck={false}
               maxLength={64}
-              required
             />
-            <p className="field-hint">Letters, numbers, hyphens, and underscores only.</p>
+            <p className="field-hint">
+              Leave blank to generate a random slug. Letters, numbers, hyphens, and underscores
+              only.
+            </p>
           </div>
 
           <button type="submit" className="btn btn-block" disabled={submitting}>

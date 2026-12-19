@@ -1,6 +1,11 @@
+import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcrypt';
 import chalk from 'chalk';
 import { ValidationError } from 'sequelize';
+
+export function generateSlug(): string {
+  return randomBytes(6).toString('base64url');
+}
 
 export function getErrorMessage(error: unknown): string {
   if (error instanceof ValidationError && error.errors.length > 0) {

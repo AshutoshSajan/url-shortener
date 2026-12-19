@@ -1,13 +1,13 @@
 import type { Request, Response } from 'express';
 import { Url } from '../models/index.js';
-import { getErrorMessage, getRouteParam } from '../utils/helpers.js';
+import { getErrorMessage, getRouteParam, generateSlug } from '../utils/helpers.js';
 import type { CreateUrlInput, UpdateUrlInput } from '../validation/schemas.js';
 
 export default {
   createUrl: async (req: Request, res: Response): Promise<void> => {
     try {
       const { url, slug } = req.validated as CreateUrlInput;
-      const created = await Url.create({ url, slug });
+      const created = await Url.create({ url, slug: slug ?? generateSlug() });
       res.status(201).json({
         success: true,
         msg: 'Short link created',

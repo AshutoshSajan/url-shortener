@@ -14,26 +14,36 @@ export interface ApiFailure {
 }
 
 export async function apiRequest<T>(path: string, init: RequestInit): Promise<T> {
-  const response = await fetch(path, {
-    headers: { 'Content-Type': 'application/json' },
-    ...init,
-  });
-
-  let body: unknown = null;
   try {
-    body = await response.json();
-  } catch {
-    body = null;
-  }
+    const response = await fetch(path, {
+      headers: { 'Content-Type': 'application/json' },
+      ...init,
+    });
 
-  if (!response.ok) {
-    const failure = body as ApiFailure | null;
-    const message =
-      failure?.msg || failure?.err || `Request failed with status ${response.status}`;
-    throw new ApiError(message, response.status);
-  }
+    let body: unknown = null;
+    try {
+      body = await response.json();
+    } catch {
+      body = null;
+    }
 
-  return body as T;
+    if (!response.ok) {
+      const failure = body as ApiFailure | null;
+      const message =
+        failure?.msg || failure?.err || `Request failed with status ${response.status}`;
+      throw new ApiError(message, response.status);
+    }
+
+    return body as T;
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw error;
+    }
+    throw new ApiError(
+      'Unable to reach the server. Check your connection and try again.',
+      0
+    );
+  }
 }
 
 export function getErrorMessage(error: unknown): string {
@@ -42,7 +52,7 @@ export function getErrorMessage(error: unknown): string {
 
 export interface ShortenPayload {
   url: string;
-  slug: string;
+  slug?: string;
 }
 
 export interface ShortenResponse {

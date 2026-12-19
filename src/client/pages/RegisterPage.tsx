@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { getErrorMessage, registerUser } from '../api.js';
+import { PasswordInput } from '../components/PasswordInput.js';
 import { StatusAlert } from '../components/StatusAlert.js';
 import type { StatusMessage } from '../components/StatusAlert.js';
 
@@ -25,7 +26,11 @@ export function RegisterPage() {
         password: String(form.get('password')),
         confirmPassword: String(form.get('confirmPassword')),
       });
-      setStatus({ type: 'success', message: result.msg });
+      setStatus({
+        type: 'success',
+        message: result.msg,
+        next: { to: '/login', label: 'Sign in now' },
+      });
     } catch (error) {
       setStatus({ type: 'error', message: getErrorMessage(error) });
     } finally {
@@ -50,6 +55,10 @@ export function RegisterPage() {
               id="first-name"
               placeholder="Jane"
               autoComplete="given-name"
+              minLength={3}
+              maxLength={30}
+              pattern="[A-Za-z]+"
+              title="Use 3 to 30 letters"
               required
             />
           </div>
@@ -62,6 +71,9 @@ export function RegisterPage() {
               id="last-name"
               placeholder="Doe"
               autoComplete="family-name"
+              maxLength={30}
+              pattern="[A-Za-z]*"
+              title="Use up to 30 letters"
             />
           </div>
 
@@ -73,6 +85,10 @@ export function RegisterPage() {
               id="username"
               placeholder="janedoe"
               autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              minLength={3}
+              maxLength={30}
               required
             />
           </div>
@@ -85,6 +101,8 @@ export function RegisterPage() {
               id="phone"
               placeholder="1234567890"
               autoComplete="tel"
+              pattern="[0-9]{10,15}"
+              title="Use 10 to 15 digits"
               required
             />
           </div>
@@ -97,44 +115,38 @@ export function RegisterPage() {
               id="email-input"
               placeholder="you@example.com"
               autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
               required
             />
           </div>
 
-          <div className="field">
-            <label htmlFor="password-input">Password</label>
-            <input
-              type="password"
-              name="password"
-              id="password-input"
-              placeholder="At least 8 strong characters"
-              minLength={8}
-              maxLength={255}
-              pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,255}"
-              title="At least 8 characters with uppercase, lowercase, a number, and a special character"
-              autoComplete="new-password"
-              required
-            />
-            <p className="field-hint">
-              Use at least 8 characters with uppercase, lowercase, a number, and a symbol.
-            </p>
-          </div>
+          <PasswordInput
+            id="password-input"
+            label="Password"
+            name="password"
+            placeholder="At least 8 strong characters"
+            autoComplete="new-password"
+            required
+            minLength={8}
+            maxLength={255}
+            pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,255}"
+            title="At least 8 characters with uppercase, lowercase, a number, and a special character"
+            hint="Use at least 8 characters with uppercase, lowercase, a number, and a symbol."
+          />
 
-          <div className="field">
-            <label htmlFor="confirm-password">Confirm password</label>
-            <input
-              type="password"
-              name="confirmPassword"
-              id="confirm-password"
-              placeholder="Repeat your password"
-              minLength={8}
-              maxLength={255}
-              pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,255}"
-              title="Must match your strong password"
-              autoComplete="new-password"
-              required
-            />
-          </div>
+          <PasswordInput
+            id="confirm-password"
+            label="Confirm password"
+            name="confirmPassword"
+            placeholder="Repeat your password"
+            autoComplete="new-password"
+            required
+            minLength={8}
+            maxLength={255}
+            pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,255}"
+            title="Must match your strong password"
+          />
 
           <button type="submit" className="btn btn-block" disabled={submitting}>
             {submitting ? 'Creating account...' : 'Create account'}

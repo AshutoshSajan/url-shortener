@@ -355,6 +355,28 @@ describe('urlsController', () => {
     });
   });
 
+  it('generates a slug when a custom slug is omitted', async () => {
+    vi.spyOn(Url, 'create').mockResolvedValueOnce({
+      id: uuid,
+      url: 'https://example.com',
+      slug: 'generated',
+    } as never);
+    const res = mockResponse();
+
+    await urlsController.createUrl(
+      mockRequest({
+        validated: { url: 'https://example.com' },
+      }),
+      res
+    );
+
+    const created = vi.mocked(Url.create).mock.calls[0]![0] as { url: string; slug: string };
+    expect(created.url).toBe('https://example.com');
+    expect(created.slug).toMatch(/^[A-Za-z0-9_-]+$/);
+    expect(created.slug.length).toBeGreaterThan(0);
+    expect(res.status).toHaveBeenCalledWith(201);
+  });
+
   it('handles URL creation failures', async () => {
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(Url, 'create').mockRejectedValueOnce(new Error('slug already in use!'));

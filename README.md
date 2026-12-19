@@ -78,7 +78,7 @@ cp example.env .env
 pnpm dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173) for the Vite dev server with hot module replacement. `pnpm dev` starts two processes: Vite on port 5173 and the Express API on `PORT` (default `3000`) via `vite-node --watch --script`. Vite proxies `/api`, `/health`, and single-segment short-link paths to the Express port. You can also open the API directly at [http://localhost:3000](http://localhost:3000) (or your configured `PORT`).
+Open [http://localhost:3000](http://localhost:3000) (or your configured `PORT`) for the app with hot module replacement. `pnpm dev` starts two processes: Vite on `PORT` (default `3000`) and the Express API watcher on the next port (`PORT + 1`, internal) via `vite-node --watch --script`. Vite proxies `/api`, `/health`, and single-segment short-link paths to the Express API, so you can use the app and API through one URL during development.
 
 The app uses a local SQLite database (`database.sqlite3`) unless `POSTGRES_URL` is configured. To seed an admin user on startup, set `ADMIN_EMAIL` and a strong `ADMIN_PASS` in `.env` (or provide a JSON `ADMIN_USER` object). Seeding is idempotent and skipped when neither is configured.
 
@@ -99,7 +99,7 @@ Copy `example.env` to `.env` for local development. Never commit real secrets.
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `PORT` | No | `3000` | Express HTTP port (Render sets this automatically; `server.ts` also supports named pipes). |
+| `PORT` | No | `3000` | Public app port in development (Vite) and Express HTTP port in production (`pnpm start`). Dev uses `PORT + 1` internally for Express. Render sets this automatically; `server.ts` also supports named pipes. |
 | `NODE_ENV` | No | `development` | `production` requires `SESSION_SECRET`, enables secure cookies, and hides error details. `test` uses in-memory SQLite. |
 | `SESSION_SECRET` | Production | dev fallback | Secret used to sign session cookies. Generate with `openssl rand -base64 32`. |
 | `POSTGRES_URL` | No | — | PostgreSQL connection string. When set, Sequelize uses PostgreSQL instead of SQLite. |
@@ -117,7 +117,7 @@ Copy `example.env` to `.env` for local development. Never commit real secrets.
 
 | Command | Description |
 | --- | --- |
-| `pnpm dev` | Start the Express API watcher (port `PORT`, default 3000) and the Vite dev server (port 5173) together. |
+| `pnpm dev` | Start Vite with HMR on `PORT` (default 3000) and the Express API watcher on `PORT + 1` together. |
 | `pnpm build` | Build the React client to `dist/client` and the Express server bundle to `dist/bin/www.js`. |
 | `pnpm start` | Run the built production server (`node dist/bin/www.js`), serving both the API and the built SPA. |
 | `pnpm typecheck` | Typecheck `src/`, `tests/`, and config files with `tsc --noEmit`. |
@@ -275,7 +275,7 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 │   ├── utils/                  Error, password, and project-path helpers
 │   └── types/                  `req.validated` and CSS module typings
 ├── index.html                  Vite HTML shell with inline pre-paint theme initialization
-├── scripts/dev.mjs             Runs the Express API watcher and Vite dev server together
+├── scripts/dev.mjs             Runs Vite on PORT and the Express API watcher on PORT + 1
 ├── tests/                      Vitest suites (server + jsdom React), setup, and HTTP mocks
 ├── docs/screenshots/           README screenshots
 ├── config/config.json          SQLite defaults for development/test/production

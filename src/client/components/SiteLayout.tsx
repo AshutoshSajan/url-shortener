@@ -1,4 +1,4 @@
-import { Link, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet } from 'react-router-dom';
 import { ThemeSwitcher } from '../theme.js';
 
 export function SiteLayout() {
@@ -14,11 +14,11 @@ export function SiteLayout() {
 
         <div className="header-actions">
           <nav className="nav" aria-label="Primary navigation">
-            <Link to="/shorten">Shorten</Link>
-            <Link to="/login">Sign in</Link>
-            <Link className="btn btn-small" to="/register">
+            <NavLink to="/shorten">Shorten</NavLink>
+            <NavLink to="/login">Sign in</NavLink>
+            <NavLink className="btn btn-small" to="/register">
               Get started
-            </Link>
+            </NavLink>
           </nav>
 
           <ThemeSwitcher />
