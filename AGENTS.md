@@ -12,8 +12,10 @@ PostgreSQL when `POSTGRES_URL` is set.
 
 ## Branch and collaboration rules
 
-- Never commit directly to `master`. Create a new branch for every change unless you are
-  already working on an appropriate feature/fix branch.
+- `dev` and `master` are permanent long-lived branches. Never commit directly to either
+  branch, and never delete them locally or on `origin`.
+- Create feature/fix branches from `dev`, and open every change pull request against `dev`.
+- Promote tested integration work to production only with a `dev` -> `master` pull request.
 - Do not force-push, rewrite shared history, or push/update a pull request unless the user
   explicitly asks for it. Commit locally first and summarize the result.
 - Keep commits focused and describe the change in the imperative mood.
@@ -169,7 +171,7 @@ Key variables are documented in `example.env`. Never commit real secrets.
 ## CI, containers, and deployment
 
 - `.github/workflows/ci.yml` runs install, typecheck, 100% coverage (uploads report), and
-  build on pushes to `master` and pull requests.
+  build on pushes to `dev` and `master` and on all pull requests.
 - `.github/workflows/dependency-checks.yml` runs dependency review on PRs, `pnpm audit`
   on pushes/PRs/schedule, and an informational outdated-dependency summary. Dependabot
   updates npm, GitHub Actions, and Docker weekly.
