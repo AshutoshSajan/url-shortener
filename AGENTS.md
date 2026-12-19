@@ -216,9 +216,9 @@ Key variables are documented in `example.env`. Never commit real secrets.
   and `config/`. Keep the Trixie base image because the `sqlite3` prebuilt binary requires
   glibc 2.38+ (Bookworm ships glibc 2.36). Smoke test changes with `docker build` and a
   container request to `/health` (set `SESSION_SECRET` for production mode).
-- `render.yaml` is a Render Blueprint: free Node web service + free Render PostgreSQL,
-  build runs `pnpm check`, start runs `node dist/bin/www.js`, health check `/health`,
-  `SESSION_SECRET` generated, optional admin credentials prompted via `sync: false`.
-  Production uses `POSTGRES_URL` from the database connection string by default; setting
-  `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN` in the service environment switches it to Turso
-  because Turso takes precedence. `example.env` documents both.
+- `render.yaml` is a Render Blueprint for a free Docker web service built from the
+  repository `Dockerfile`, with health check `/health`, `SESSION_SECRET` generated,
+  `NODE_ENV=production`, and automatic deploys from `master`. `TURSO_DATABASE_URL` and
+  `TURSO_AUTH_TOKEN` are prompted via `sync: false`; optional admin credentials are also
+  prompted. Turso is the primary production database, `POSTGRES_URL` is the fallback, and
+  local SQLite is used when neither is configured. `example.env` documents both.
