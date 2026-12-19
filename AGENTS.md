@@ -7,8 +7,10 @@ Guidance for AI coding agents and contributors working in this repository.
 URL Shortener is a React 19 single-page application (Vite + React Router) served by
 an Express 5 JSON API written in TypeScript, styled with a custom light/dark/system
 theme, and validated with Zod. The React client builds to `dist/client`; the Express
-server builds to `dist/bin/www.js`. It stores data in SQLite by default and in
-PostgreSQL when `POSTGRES_URL` is set.
+server builds to `dist/bin/www.js`. Signing in is required to shorten or manage URLs:
+unauthenticated `/shorten` visits redirect to `/login`, and protected API routes return
+`401`. Data is stored in Turso/libSQL when `TURSO_DATABASE_URL` is set, otherwise
+PostgreSQL when `POSTGRES_URL` is set, otherwise SQLite locally/tests.
 
 ## Branch and collaboration rules
 
@@ -67,21 +69,24 @@ src/
   db.ts                     Schema sync and idempotent admin seeding
   client/
     main.tsx                React entry point mounted into #root
-    App.tsx                 BrowserRouter routes + unknown-path redirect
-    api.ts                  Typed fetch helpers (ApiError, shorten, login, register)
+    App.tsx                 BrowserRouter routes, RequireAuth on /shorten, unknown-path redirect
+    auth.tsx                AuthProvider, /users/me lookup, useAuth, logout state
+    api.ts                  Typed fetch helpers (shorten, login, register, current user, logout)
     theme.tsx               Theme utilities, persistence, ThemeSwitcher component
     styles.css              Theme tokens, layout, components, responsive styles
-    components/             SiteLayout and StatusAlert
+    components/             SiteLayout, RequireAuth, PasswordInput, and StatusAlert
     pages/                  HomePage, ShortenPage, LoginPage, RegisterPage
-  config/database.ts        Sequelize factory (POSTGRES_URL or SQLite config)
+  config/database.ts        Sequelize factory (Turso/libSQL, PostgreSQL, or SQLite config)
+  config/libsql.ts          sqlite3-compatible dialect adapter over @libsql/client
   config/env.ts             dotenv side-effect import
   models/                   Sequelize models + auth hooks
-  controllers/              JSON route handlers (users, urls, stores, auth helper)
-  routes/                   Express routers + Zod validation wiring
+  controllers/              JSON route handlers (users, urls, stores)
+  routes/                   Express routers + auth/validation wiring
   validation/schemas.ts     Zod schemas and inferred input types
+  middleware/auth.ts        requireAuth session guard (401 JSON)
   middleware/validate.ts    Reusable Zod validation middleware
   utils/                    Path resolution, error/password helpers
-  types/                    express.d.ts (`req.validated`) and assets.d.ts (CSS imports)
+  types/                    express.d.ts (session userId, req.validated) and assets.d.ts (CSS imports)
 scripts/dev.mjs             Runs Vite on PORT and the Express API watcher on PORT + 1
 vite.config.ts              Client build, dev server, and API/slug proxy
 vite.server.config.ts       Express server bundle configuration
@@ -97,9 +102,12 @@ entry lives under `dist/bin/`.
 
 Serving flow: in production Express serves `dist/client` static assets and sends
 `dist/client/index.html` for `/`, `/shorten`, `/login`, and `/register` (React Router handles
-client-side navigation). In development Vite serves the client on `PORT` (default 3000) while
-proxying `/api`, `/health`, and single-segment slugs to the Express watcher on `PORT + 1`. Keep
-the server's `clientRoutes` list in sync with routes in `src/client/App.tsx`.
+client-side navigation). Unauthenticated `/shorten` visits render `RequireAuth`, which checks
+`/api/v1/users/me` and redirects to `/login`; public short-link redirects (`GET /:slug` and
+`GET /api/v1/urls/:slug`) do not require a session. In development Vite serves the client on
+`PORT` (default 3000) while proxying `/api`, `/health`, and single-segment slugs to the Express
+watcher on `PORT + 1`. Keep the server's `clientRoutes` list in sync with routes in
+`src/client/App.tsx`.
 
 ## Environment and database rules
 
@@ -107,9 +115,21 @@ Key variables are documented in `example.env`. Never commit real secrets.
 
 - `NODE_ENV=production` requires a non-empty `SESSION_SECRET`; `src/app.ts` throws at
   startup otherwise. Tests cover this path.
-- `POSTGRES_URL` switches Sequelize to PostgreSQL (`PGSSL=true` enables SSL with
-  `rejectUnauthorized: false`). Without it, SQLite is used via `config/config.json`;
-  tests use `:memory:`.
+- Database selection priority is Turso/libSQL (`TURSO_DATABASE_URL`, optional
+  `TURSO_AUTH_TOKEN`), then PostgreSQL (`POSTGRES_URL`, with `PGSSL=true` enabling SSL
+  with `rejectUnauthorized: false`), then SQLite via `config/config.json`; tests use
+  `:memory:`, and the Turso integration suite uses a local `file:` libSQL URL.
+- Turso uses the official `@libsql/client` behind `src/config/libsql.ts`, a
+  sqlite3-compatible dialect module plugged into Sequelize's sqlite dialect. It maps
+  `BEGIN`/`COMMIT`/`ROLLBACK` to `@libsql/client` transactions, queues operations per
+  connection, and converts result rows/metadata for Sequelize. Keep `storage` set to the
+  Turso URL and `dialectOptions.mode` set to `OPEN_READWRITE` so Sequelize does not call
+  `mkdirSync` on a URL.
+- Sessions store `req.session.userId`; login regenerates the session before setting it,
+  logout destroys it and clears `connect.sid`, and `requireAuth` rejects missing session
+  user IDs with `401` JSON. Public endpoints are `/health`, SPA shells, register, login,
+  logout, and public slug redirects. All URL mutations, `/api/v1/users/me`, user
+  list/profile/mutation routes, and store routes are protected by `requireAuth`.
 - Session cookies are `httpOnly`, `sameSite: lax`, and `secure` in production behind
   Render's proxy (`trust proxy` is enabled).
 - Admin seeding is idempotent. `ADMIN_USER` (JSON) takes precedence over individual
@@ -125,6 +145,9 @@ Key variables are documented in `example.env`. Never commit real secrets.
   inferred types in `src/validation/schemas.ts`; do not read raw `req.body`/`req.query` for
   validated fields.
 - API validation failures return JSON `{ success: false, msg, errors }` with HTTP 400.
+- Protected routes must include `requireAuth` before validation/handlers and return
+  `401` `{ success: false, msg: 'Please sign in to continue' }` when unauthenticated.
+  Keep public register/login/logout and public short-link redirect routes accessible.
 - Use parameterized Sequelize methods (`where`, `findByPk`, model updates/destroys). Never
   concatenate user input into SQL or use `sequelize.query` with interpolation.
 - Keep the password policy in sync between `src/validation/schemas.ts`, the Sequelize
@@ -148,6 +171,11 @@ Key variables are documented in `example.env`. Never commit real secrets.
 - Every page renders through `SiteLayout` with the shared header, navigation, theme
   switcher, and footer. Keep controls keyboard accessible and responsive. Use React
   `<Link>` for internal navigation and call JSON API helpers from `src/client/api.ts`.
+- Auth UI lives in `src/client/auth.tsx` (`AuthProvider`, `useAuth`) and
+  `src/client/components/RequireAuth.tsx`. Protected pages must stay inside
+  `RequireAuth`; the header renders `Sign out` for signed-in users and
+  `Sign in`/`Get started` otherwise. Login stores the returned user in auth context and
+  navigates to `/shorten`.
 - When UI changes, regenerate the real browser screenshots in `docs/screenshots/` and
   update references in `README.md` if screenshots are added or renamed.
 
@@ -161,13 +189,17 @@ Key variables are documented in `example.env`. Never commit real secrets.
   `tests/client.test.tsx` with `// @vitest-environment jsdom`, Testing Library, and
   `@testing-library/user-event`; stub `fetch` and `window.matchMedia` locally and restore
   globals after each test.
-- `tests/setup.ts` sets `NODE_ENV=test` and blanks local env keys before modules load. Any
-  test that mutates `process.env` must restore it, and tests using the shared Sequelize
-  instance must close it in `afterAll` when the module is loaded fresh.
+- `tests/setup.ts` sets `NODE_ENV=test` and blanks local env keys (including
+  `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`) before modules load. Any test that mutates
+  `process.env` must restore it, and tests using the shared Sequelize instance must close
+  it in `afterAll` when the module is loaded fresh.
 - `tests/app.test.ts` covers HTTP routes through Supertest with in-memory SQLite;
   `tests/app-production.test.ts` dynamically re-imports modules with a fresh module graph to
-  test production branches. `tests/controllers.test.ts` and others cover controller/model
-  failures with spies. `tests/mockHttp.ts` provides lightweight request/response mocks.
+  test production branches. `tests/libsql-adapter.test.ts` unit-tests the libSQL adapter and
+  `tests/turso-app.test.ts` runs full app integration against a temporary `file:` libSQL
+  database (sync, seeding, sessions, constraints, restart persistence). `tests/controllers.test.ts`
+  and others cover controller/model failures with spies. `tests/mockHttp.ts` provides
+  lightweight request/response mocks.
 - Tests run with `fileParallelism: false` so module-level DB state stays deterministic.
 - The bcrypt hashing cost is real; use async tests and keep the suite reasonably fast.
 
@@ -187,4 +219,6 @@ Key variables are documented in `example.env`. Never commit real secrets.
 - `render.yaml` is a Render Blueprint: free Node web service + free Render PostgreSQL,
   build runs `pnpm check`, start runs `node dist/bin/www.js`, health check `/health`,
   `SESSION_SECRET` generated, optional admin credentials prompted via `sync: false`.
-  Production uses `POSTGRES_URL` from the database connection string.
+  Production uses `POSTGRES_URL` from the database connection string by default; setting
+  `TURSO_DATABASE_URL`/`TURSO_AUTH_TOKEN` in the service environment switches it to Turso
+  because Turso takes precedence. `example.env` documents both.

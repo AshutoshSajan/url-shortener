@@ -1,7 +1,16 @@
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useAuth } from '../auth.js';
 import { ThemeSwitcher } from '../theme.js';
 
 export function SiteLayout() {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const handleSignOut = async () => {
+    await logout();
+    navigate('/login');
+  };
+
   return (
     <>
       <header className="site-header">
@@ -15,10 +24,18 @@ export function SiteLayout() {
         <div className="header-actions">
           <nav className="nav" aria-label="Primary navigation">
             <NavLink to="/shorten">Shorten</NavLink>
-            <NavLink to="/login">Sign in</NavLink>
-            <NavLink className="btn btn-small" to="/register">
-              Get started
-            </NavLink>
+            {user ? (
+              <button type="button" className="nav-signout" onClick={handleSignOut}>
+                Sign out
+              </button>
+            ) : (
+              <>
+                <NavLink to="/login">Sign in</NavLink>
+                <NavLink className="btn btn-small" to="/register">
+                  Get started
+                </NavLink>
+              </>
+            )}
           </nav>
 
           <ThemeSwitcher />

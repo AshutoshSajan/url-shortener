@@ -7,7 +7,7 @@ export function mockRequest(overrides: Record<string, unknown> = {}): Request {
 
 export function mockResponse(): Response {
   const res: Record<string, unknown> = { locals: {} };
-  for (const method of ['status', 'json', 'send', 'render', 'redirect']) {
+  for (const method of ['status', 'json', 'send', 'render', 'redirect', 'clearCookie']) {
     res[method] = vi.fn(() => res);
   }
   return res as unknown as Response;

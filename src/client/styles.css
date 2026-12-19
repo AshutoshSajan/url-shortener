@@ -254,6 +254,21 @@ input {
   box-shadow: 0 12px 26px rgba(79, 70, 229, 0.34);
 }
 
+.nav .nav-signout {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  padding: 0 0 0.25rem;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.nav .nav-signout:hover {
+  color: var(--text);
+}
+
 .theme-switcher {
   display: inline-flex;
   align-items: center;
@@ -309,6 +324,7 @@ input {
 
 .brand:focus-visible,
 .nav a:focus-visible,
+.nav button:focus-visible,
 .btn:focus-visible,
 .theme-option:focus-visible,
 .password-toggle:focus-visible,
