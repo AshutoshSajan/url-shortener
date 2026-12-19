@@ -12,9 +12,12 @@ PostgreSQL when `POSTGRES_URL` is set.
 
 ## Branch and collaboration rules
 
-- `dev` and `master` are permanent long-lived branches. Never commit directly to either
-  branch, and never delete them locally or on `origin`.
-- Create feature/fix branches from `dev`, and open every change pull request against `dev`.
+- The `dev` integration branch is permanent and must never be deleted, locally or on
+  `origin` (never run `git branch -d/-D dev` or `git push origin --delete dev`).
+- The `master` production branch is also permanent and must never be deleted locally or on
+  `origin`.
+- Never commit directly to `dev` or `master`. Create feature/fix branches from `dev` and open
+  every pull request against `dev`.
 - Promote tested integration work to production only with a `dev` -> `master` pull request.
 - Do not force-push, rewrite shared history, or push/update a pull request unless the user
   explicitly asks for it. Commit locally first and summarize the result.
