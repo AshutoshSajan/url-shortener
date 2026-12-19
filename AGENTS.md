@@ -30,7 +30,8 @@ PostgreSQL when `POSTGRES_URL` is set, otherwise SQLite locally/tests.
 
 ## Toolchain
 
-- **Node.js:** `>=22.12.0`; use the version in `.node-version` (24.24.0) and CI/Render.
+- **Node.js:** `>=22.12.0`; use the version in `.node-version` (24.24.0) for local
+  development and CI. The Docker image tracks Node 25 (`node:25-trixie-slim`).
 - **Package manager:** pnpm only. The pinned version is `pnpm@12.30.1` in `package.json`
   (`packageManager`). Do not use `npm install` or create a `package-lock.json`.
 - **TypeScript:** strict ESM (`"type": "module"`, `module`/`moduleResolution: NodeNext`).
@@ -135,6 +136,8 @@ Key variables are documented in `example.env`. Never commit real secrets.
 - Admin seeding is idempotent. `ADMIN_USER` (JSON) takes precedence over individual
   `ADMIN_*` variables. Passwords must satisfy the strong-password policy: 8–255 chars with
   uppercase, lowercase, digit, and special character.
+- Use a separate Turso database and token for local development; keep production database
+  credentials in the Render service environment.
 - `initializeDatabase()` runs `sequelize.sync({ logging: false })`; there are no migration
   files. Models and the session table are created from Sequelize definitions.
 
@@ -211,7 +214,7 @@ Key variables are documented in `example.env`. Never commit real secrets.
   on pushes/PRs/schedule, and an informational outdated-dependency summary. Dependabot
   updates npm, GitHub Actions, and Docker weekly.
 - Use pinned latest action versions; check current releases before bumping.
-- `Dockerfile` is multi-stage (`node:24-trixie-slim`, pnpm 12.30.1, production prune,
+- `Dockerfile` is multi-stage (`node:25-trixie-slim`, pnpm 12.30.1, production prune,
   non-root `node` user, writable `/app`). It copies `dist/` (React client + server bundle)
   and `config/`. Keep the Trixie base image because the `sqlite3` prebuilt binary requires
   glibc 2.38+ (Bookworm ships glibc 2.36). Smoke test changes with `docker build` and a
